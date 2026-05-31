@@ -1,0 +1,21 @@
+services:
+  nai-site:
+    build: .
+    container_name: nai-site
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    env_file:
+      - .env
+    volumes:
+      - nai_site_data:/app/data
+    networks:
+      - npm_proxy
+
+networks:
+  npm_proxy:
+    external: true
+
+volumes:
+  nai_site_data:
+    name: nai_site_data
