@@ -1,13 +1,14 @@
-from datetime import datetime, date
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import create_token, get_current_user, hash_password, verify_password
 from config import settings
 from database import get_db
-from models import GenerationLog, InviteCode, User, generate_api_token
+from limiter import limiter
+from models import GenerationLog, InviteCode, User, current_iso_week, generate_api_token
 from schemas import (
     GenerationLogResponse,
     LoginRequest,
@@ -20,14 +21,20 @@ from schemas import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def build_user_response(user: User, inviter_name: str = None, include_token: bool = False) -> UserResponse:
+def build_user_response(user: User, inviter_name: str | None = None, include_token: bool = False) -> UserResponse:
     return UserResponse(
         id=user.id,
         username=user.username,
         role=user.role,
+        is_vip=bool(user.is_vip or user.role == "admin"),
         quota_daily=user.quota_daily,
         quota_used_today=user.quota_used_today,
         quota_reset_date=user.quota_reset_date,
+        v5_quota_daily=user.v5_quota_daily,
+        v5_used_today=user.v5_used_today,
+        v5_quota_weekly=user.v5_quota_weekly,
+        v5_used_week=user.v5_used_week,
+        v5_reset_week=user.v5_reset_week,
         anlas_monthly=user.anlas_monthly,
         anlas_used_month=user.anlas_used_month,
         anlas_reset_month=user.anlas_reset_month,
@@ -38,7 +45,7 @@ def build_user_response(user: User, inviter_name: str = None, include_token: boo
     )
 
 
-async def resolve_inviter_name(db: AsyncSession, invited_by: int = None) -> str | None:
+async def resolve_inviter_name(db: AsyncSession, invited_by: int | None = None) -> str | None:
     if not invited_by:
         return None
     result = await db.execute(select(User).where(User.id == invited_by))
@@ -47,9 +54,13 @@ async def resolve_inviter_name(db: AsyncSession, invited_by: int = None) -> str 
 
 
 @router.post("/register", response_model=TokenResponse)
-async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/minute")
+async def register(request: Request, req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     if not req.agree_tos:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You must agree to the Terms of Service and Privacy Policy")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You must agree to the Terms of Service and Privacy Policy",
+        )
 
     result = await db.execute(select(InviteCode).where(InviteCode.code == req.invite_code))
     invite = result.scalar_one_or_none()
@@ -60,13 +71,31 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     if result.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
 
+    grants_vip = bool(invite.grants_vip)
+    v5_daily = (
+        invite.vip_v5_daily
+        if invite.vip_v5_daily is not None
+        else (settings.default_vip_v5_daily_quota if grants_vip else 0)
+    )
+    v5_weekly = (
+        invite.vip_v5_weekly
+        if invite.vip_v5_weekly is not None
+        else (settings.default_vip_v5_weekly_quota if grants_vip else 0)
+    )
+
     user = User(
         username=req.username,
         password_hash=hash_password(req.password),
         role="user",
+        is_vip=grants_vip,
         quota_daily=settings.default_daily_quota,
         quota_used_today=0,
         quota_reset_date=date.today(),
+        v5_quota_daily=v5_daily,
+        v5_used_today=0,
+        v5_quota_weekly=v5_weekly,
+        v5_used_week=0,
+        v5_reset_week=current_iso_week(),
         invited_by=invite.created_by,
         invite_code_used=req.invite_code,
         created_at=datetime.now(),
@@ -86,7 +115,8 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def login(request: Request, req: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == req.username))
     user = result.scalar_one_or_none()
     if not user or not verify_password(req.password, user.password_hash):
@@ -119,6 +149,13 @@ async def dashboard(user: User = Depends(get_current_user), db: AsyncSession = D
         select(func.count(GenerationLog.id)).where(GenerationLog.user_id == user.id)
     )
 
+    v5_total = await db.execute(
+        select(func.count(GenerationLog.id)).where(
+            GenerationLog.user_id == user.id,
+            GenerationLog.is_v5 == True,
+        )
+    )
+
     today = date.today()
     today_start = datetime(today.year, today.month, today.day)
     today_count = await db.execute(
@@ -132,7 +169,7 @@ async def dashboard(user: User = Depends(get_current_user), db: AsyncSession = D
         select(GenerationLog)
         .where(GenerationLog.user_id == user.id)
         .order_by(GenerationLog.created_at.desc())
-        .limit(20)
+        .limit(30)
     )
 
     logs = [
@@ -151,6 +188,9 @@ async def dashboard(user: User = Depends(get_current_user), db: AsyncSession = D
             status=log.status,
             error_message=log.error_message,
             cost_anlas=log.cost_anlas,
+            source=log.source or "web",
+            endpoint=log.endpoint or "/api/generate",
+            is_v5=bool(log.is_v5),
             created_at=log.created_at,
             completed_at=log.completed_at,
         )
@@ -161,5 +201,6 @@ async def dashboard(user: User = Depends(get_current_user), db: AsyncSession = D
         user=build_user_response(user, inviter_name, include_token=True),
         total_generations=total.scalar() or 0,
         generations_today=today_count.scalar() or 0,
+        v5_generations_total=v5_total.scalar() or 0,
         recent_logs=logs,
     )

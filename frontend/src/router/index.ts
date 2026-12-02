@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -44,10 +45,19 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const token = localStorage.getItem('token')
   if (to.meta.requiresAuth && !token) {
     return { name: 'login' }
+  }
+  if (to.meta.requiresAdmin) {
+    const auth = useAuthStore()
+    if (!auth.initialized) {
+      await auth.fetchUser()
+    }
+    if (!auth.isAdmin) {
+      return { name: 'generate' }
+    }
   }
 })
 

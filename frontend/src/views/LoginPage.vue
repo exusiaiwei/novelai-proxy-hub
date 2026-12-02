@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { NCard, NForm, NFormItem, NInput, NButton, NSpace, useMessage } from 'naive-ui'
-import { useAuthStore } from '../stores/auth'
+import { NButton, NCard, NForm, NFormItem, NInput, NSpace, useMessage } from 'naive-ui'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -13,7 +13,10 @@ const password = ref('')
 const loading = ref(false)
 
 async function handleLogin() {
-  if (!username.value || !password.value) return
+  if (!username.value || !password.value) {
+    message.warning('Please enter username and password')
+    return
+  }
   loading.value = true
   try {
     await auth.login(username.value, password.value)
@@ -28,26 +31,34 @@ async function handleLogin() {
 
 <template>
   <div class="auth-page">
-    <div class="auth-card-wrapper">
-      <div class="auth-brand">
-        <div class="brand-mark"></div>
-        <h1 class="brand-title">NAI Site</h1>
-        <p class="brand-sub">Community Image Generation</p>
+    <div class="auth-glow" />
+    <div class="auth-box">
+      <div class="brand-head">
+        <div class="emblem">✦</div>
+        <h1 class="brand-name">NAI Studio</h1>
+        <p class="brand-sub">Private NovelAI Darkroom & API Gateway</p>
       </div>
-      <NCard class="auth-card" :bordered="false">
-        <NForm @submit.prevent="handleLogin">
+
+      <NCard :bordered="false" class="auth-card">
+        <NForm label-placement="top">
           <NFormItem label="Username">
-            <NInput v-model:value="username" placeholder="Enter username" />
+            <NInput v-model:value="username" placeholder="Enter username" @keyup.enter="handleLogin" />
           </NFormItem>
           <NFormItem label="Password">
-            <NInput v-model:value="password" type="password" placeholder="Enter password" @keyup.enter="handleLogin" />
+            <NInput
+              v-model:value="password"
+              type="password"
+              show-password-on="click"
+              placeholder="Enter password"
+              @keyup.enter="handleLogin"
+            />
           </NFormItem>
-          <NSpace vertical :size="12">
-            <NButton type="primary" block :loading="loading" @click="handleLogin">
-              Login
+          <NSpace vertical :size="10">
+            <NButton type="primary" block size="large" :loading="loading" @click="handleLogin">
+              Sign In
             </NButton>
             <NButton quaternary block class="switch-btn" @click="router.push('/register')">
-              Register with Invite Code
+              Have an invite code? Create account
             </NButton>
           </NSpace>
         </NForm>
@@ -58,53 +69,68 @@ async function handleLogin() {
 
 <style scoped>
 .auth-page {
+  min-height: calc(100vh - 40px);
   display: flex;
-  justify-content: center;
   align-items: center;
-  min-height: 85vh;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
 }
 
-.auth-card-wrapper {
+.auth-glow {
+  position: absolute;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(229, 193, 101, 0.12) 0%, rgba(167, 139, 250, 0.08) 45%, transparent 72%);
+  pointer-events: none;
+}
+
+.auth-box {
   width: 100%;
-  max-width: 380px;
+  max-width: 390px;
+  position: relative;
+  z-index: 2;
 }
 
-.auth-brand {
+.brand-head {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 }
 
-.brand-mark {
-  width: 48px;
-  height: 48px;
+.emblem {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 10px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #b89838, #e0c850);
-  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #0b0d14;
+  background: linear-gradient(135deg, #e5c165 0%, #c9973b 100%);
+  box-shadow: 0 6px 24px rgba(229, 193, 101, 0.3);
 }
 
-.brand-title {
+.brand-name {
   font-size: 24px;
   font-weight: 700;
-  background: linear-gradient(90deg, #dfca4f, #b89838);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-1);
 }
 
 .brand-sub {
-  font-size: 13px;
-  color: #5a6e5a;
   margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-3);
 }
 
 .auth-card {
-  background: #112a32 !important;
-  border: 1px solid #2a6e6e33 !important;
-  border-radius: 12px !important;
+  border: 1px solid var(--border-subtle) !important;
+  box-shadow: var(--shadow-soft);
 }
 
 .switch-btn {
-  color: #8a8570 !important;
-  font-size: 13px;
+  color: var(--text-3) !important;
+  font-size: 12.5px;
 }
 </style>

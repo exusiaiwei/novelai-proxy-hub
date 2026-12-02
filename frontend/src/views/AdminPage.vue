@@ -1,247 +1,609 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, h } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import {
-  NTabs, NTabPane, NDataTable, NButton, NInputNumber,
-  NSpace, NInput, NTag, NCard, NStatistic, useMessage, NGrid, NGi
+  NButton,
+  NCard,
+  NDataTable,
+  NGi,
+  NGrid,
+  NInput,
+  NInputNumber,
+  NSelect,
+  NSpace,
+  NStatistic,
+  NSwitch,
+  NTabPane,
+  NTabs,
+  NTag,
+  NTooltip,
+  useMessage,
 } from 'naive-ui'
 import {
-  fetchUsers, updateUser, createInviteCodes,
-  fetchInviteCodes, fetchLogs, fetchStats
+  createInviteCodes,
+  deleteInviteCode,
+  fetchInviteCodes,
+  fetchLogs,
+  fetchStats,
+  fetchUpstreamStatus,
+  fetchUsers,
+  updateUser,
+  type AdminStats,
+  type InviteCodeItem,
+  type UpstreamStatus,
 } from '../api/admin'
+import type { GenerationLogItem, UserProfile } from '../api/auth'
 
 const message = useMessage()
 
-const users = ref<any[]>([])
-const inviteCodes = ref<any[]>([])
-const logs = ref<any[]>([])
-const stats = ref<any>({})
-const newCodeCount = ref(5)
+const users = ref<UserProfile[]>([])
+const inviteCodes = ref<InviteCodeItem[]>([])
+const logs = ref<GenerationLogItem[]>([])
+const stats = ref<AdminStats>({
+  total_users: 0,
+  active_users: 0,
+  vip_users: 0,
+  generations_today: 0,
+  v5_generations_today: 0,
+  v5_generations_week: 0,
+  queue_length: 0,
+})
+const upstream = ref<UpstreamStatus | null>(null)
+const refreshingUpstream = ref(false)
+
+// Invite code creation form
+const newCodeCount = ref(3)
+const newCodeVip = ref(false)
+const newCodeV5Daily = ref<number | null>(10)
+const newCodeV5Weekly = ref<number | null>(50)
+const newCodeNote = ref('')
+
+// Log filters
 const logSearch = ref('')
+const logSource = ref<'all' | 'web' | 'proxy'>('all')
+const logV5Only = ref(false)
 const logPage = ref(1)
 
-const availableCodes = computed(() => inviteCodes.value.filter(c => !c.used_by_username))
-const usedCodes = computed(() => inviteCodes.value.filter(c => c.used_by_username))
+const availableCodes = computed(() => inviteCodes.value.filter((c) => !c.used_by_username))
+const usedCodes = computed(() => inviteCodes.value.filter((c) => !!c.used_by_username))
 
 onMounted(async () => {
-  await Promise.all([loadUsers(), loadCodes(), loadLogs(), loadStats()])
+  await Promise.all([loadUsers(), loadCodes(), loadLogs(), loadStats(), loadUpstream(false)])
 })
 
 async function loadUsers() {
-  try { users.value = await fetchUsers() } catch { message.error('Failed to load users') }
+  try {
+    users.value = await fetchUsers()
+  } catch {
+    message.error('Failed to load users')
+  }
 }
 
 async function loadCodes() {
-  try { inviteCodes.value = await fetchInviteCodes() } catch { message.error('Failed to load codes') }
+  try {
+    inviteCodes.value = await fetchInviteCodes()
+  } catch {
+    message.error('Failed to load invite codes')
+  }
 }
 
 async function loadLogs() {
-  try { logs.value = await fetchLogs(logPage.value, 50, logSearch.value || undefined) } catch { message.error('Failed to load logs') }
+  try {
+    logs.value = await fetchLogs(logPage.value, 50, {
+      username: logSearch.value || undefined,
+      source: logSource.value,
+      v5_only: logV5Only.value,
+    })
+  } catch {
+    message.error('Failed to load logs')
+  }
 }
 
 async function loadStats() {
-  try { stats.value = await fetchStats() } catch {}
+  try {
+    stats.value = await fetchStats()
+  } catch {
+    // ignore
+  }
 }
 
-async function toggleActive(user: any) {
-  await updateUser(user.id, { is_active: !user.is_active })
-  await loadUsers()
+async function loadUpstream(refresh = false) {
+  refreshingUpstream.value = true
+  try {
+    upstream.value = await fetchUpstreamStatus(refresh)
+  } catch {
+    upstream.value = { available: false, error: 'Unable to fetch upstream status' }
+  } finally {
+    refreshingUpstream.value = false
+  }
 }
 
-async function setQuota(user: any, quota: number) {
-  await updateUser(user.id, { quota_daily: quota })
-  await loadUsers()
-}
-
-async function setAnlas(user: any, anlas: number) {
-  await updateUser(user.id, { anlas_monthly: anlas })
-  await loadUsers()
+async function patchUserField(user: UserProfile, patch: Record<string, unknown>) {
+  try {
+    await updateUser(user.id, patch)
+    await Promise.all([loadUsers(), loadStats()])
+  } catch {
+    message.error('Failed to update user')
+  }
 }
 
 async function generateCodes() {
-  const codes = await createInviteCodes(newCodeCount.value)
-  message.success(`Generated ${codes.length} invite codes`)
-  await loadCodes()
+  try {
+    const created = await createInviteCodes({
+      count: newCodeCount.value,
+      grants_vip: newCodeVip.value,
+      vip_v5_daily: newCodeVip.value ? newCodeV5Daily.value : null,
+      vip_v5_weekly: newCodeVip.value ? newCodeV5Weekly.value : null,
+      note: newCodeNote.value.trim() || null,
+    })
+    message.success(
+      `Generated ${created.length} ${newCodeVip.value ? 'VIP' : 'standard'} invite code(s)`
+    )
+    newCodeNote.value = ''
+    await loadCodes()
+  } catch {
+    message.error('Failed to generate codes')
+  }
+}
+
+async function removeUnusedCode(code: InviteCodeItem) {
+  try {
+    await deleteInviteCode(code.id)
+    message.success('Invite code deleted')
+    await loadCodes()
+  } catch {
+    message.error('Failed to delete code')
+  }
 }
 
 function copyCode(code: string) {
   navigator.clipboard.writeText(code)
-  message.success('Copied to clipboard')
+  message.success('Invite code copied')
+}
+
+function copyInviteLink(code: string) {
+  const url = `${window.location.origin}/register?code=${encodeURIComponent(code)}`
+  navigator.clipboard.writeText(url)
+  message.success('Registration link copied')
 }
 
 const userColumns = [
-  { title: 'Username', key: 'username', width: 130 },
-  { title: 'Role', key: 'role', width: 70,
-    render: (row: any) => h(NTag, {
-      size: 'small', round: true, bordered: false,
-      type: row.role === 'admin' ? 'warning' : 'default',
-    }, () => row.role)
+  {
+    title: 'User',
+    key: 'username',
+    width: 150,
+    render: (row: UserProfile) =>
+      h('div', { style: 'display:flex;align-items:center;gap:6px;' }, [
+        h('strong', row.username),
+        row.role === 'admin'
+          ? h(NTag, { size: 'tiny', round: true, bordered: false, type: 'warning' }, () => 'admin')
+          : row.is_vip
+            ? h(
+                NTag,
+                {
+                  size: 'tiny',
+                  round: true,
+                  bordered: false,
+                  style: 'background:rgba(167,139,250,0.22);color:#c4b5fd;',
+                },
+                () => '✦ VIP'
+              )
+            : null,
+      ]),
   },
-  { title: 'Free Quota', key: 'quota', width: 100,
-    render: (row: any) => `${row.quota_used_today} / ${row.quota_daily}`
+  {
+    title: 'VIP',
+    key: 'is_vip',
+    width: 68,
+    render: (row: UserProfile) =>
+      h(NSwitch, {
+        size: 'small',
+        value: row.is_vip,
+        disabled: row.role === 'admin',
+        onUpdateValue: (val: boolean) => patchUserField(row, { is_vip: val }),
+      }),
   },
-  { title: 'Anlas', key: 'anlas', width: 100,
-    render: (row: any) => `${row.anlas_used_month} / ${row.anlas_monthly}`
-  },
-  { title: 'Status', key: 'is_active', width: 80,
-    render: (row: any) => h(NTag, {
-      size: 'small', round: true, bordered: false, type: row.is_active ? 'success' : 'error'
-    }, () => row.is_active ? 'Active' : 'Disabled')
-  },
-  { title: 'API Token', key: 'api_token', width: 150,
-    render: (row: any) => {
-      if (!row.api_token) return '-'
-      const short = row.api_token.slice(0, 8) + '...' + row.api_token.slice(-4)
-      return h('code', {
-        class: 'code-text',
-        style: 'cursor: pointer; font-size: 11px',
-        title: 'Click to copy',
-        onClick: () => { navigator.clipboard.writeText(row.api_token); message.success('Copied') }
-      }, short)
-    }
-  },
-  { title: 'Invited By', key: 'invited_by_username', width: 120,
-    render: (row: any) => row.invited_by_username || '-'
-  },
-  { title: 'Actions', key: 'actions', width: 320,
-    render: (row: any) =>
-      h(NSpace, { size: 'small', align: 'center', wrap: false }, () => [
-        h(NButton, {
-          size: 'tiny', type: row.is_active ? 'error' : 'success', ghost: true,
-          onClick: () => toggleActive(row)
-        }, () => row.is_active ? 'Disable' : 'Enable'),
-        h('span', { style: 'font-size:10px;color:#8a8570' }, 'Free:'),
+  {
+    title: 'Free / Day',
+    key: 'quota_daily',
+    width: 138,
+    render: (row: UserProfile) =>
+      h(NSpace, { size: 6, align: 'center', wrap: false }, () => [
+        h('span', { class: 'mono-dim' }, `${row.quota_used_today}/`),
         h(NInputNumber, {
           value: row.quota_daily,
-          onUpdateValue: (v: number | null) => v !== null && setQuota(row, v),
-          size: 'tiny', min: 0, style: 'width: 70px',
-        }),
-        h('span', { style: 'font-size:10px;color:#8a8570' }, 'Anlas:'),
-        h(NInputNumber, {
-          value: row.anlas_monthly,
-          onUpdateValue: (v: number | null) => v !== null && setAnlas(row, v),
-          size: 'tiny', min: 0, style: 'width: 70px',
+          size: 'tiny',
+          min: 0,
+          showButton: false,
+          style: 'width: 64px',
+          onUpdateValue: (v: number | null) => v !== null && patchUserField(row, { quota_daily: v }),
         }),
       ]),
+  },
+  {
+    title: 'V5 Day / Week',
+    key: 'v5_quota',
+    width: 215,
+    render: (row: UserProfile) =>
+      row.is_vip
+        ? h(NSpace, { size: 4, align: 'center', wrap: false }, () => [
+            h('span', { class: 'mono-vip' }, `${row.v5_used_today}/`),
+            h(NInputNumber, {
+              value: row.v5_quota_daily,
+              size: 'tiny',
+              min: 0,
+              showButton: false,
+              style: 'width: 54px',
+              onUpdateValue: (v: number | null) =>
+                v !== null && patchUserField(row, { v5_quota_daily: v }),
+            }),
+            h('span', { class: 'mono-dim' }, `· ${row.v5_used_week}/`),
+            h(NInputNumber, {
+              value: row.v5_quota_weekly,
+              size: 'tiny',
+              min: 0,
+              showButton: false,
+              style: 'width: 56px',
+              onUpdateValue: (v: number | null) =>
+                v !== null && patchUserField(row, { v5_quota_weekly: v }),
+            }),
+          ])
+        : h('span', { class: 'mono-dim' }, '—'),
+  },
+  {
+    title: 'Anlas / Mo',
+    key: 'anlas_monthly',
+    width: 145,
+    render: (row: UserProfile) =>
+      h(NSpace, { size: 6, align: 'center', wrap: false }, () => [
+        h('span', { class: 'mono-dim' }, `${row.anlas_used_month}/`),
+        h(NInputNumber, {
+          value: row.anlas_monthly,
+          size: 'tiny',
+          min: 0,
+          showButton: false,
+          style: 'width: 68px',
+          onUpdateValue: (v: number | null) =>
+            v !== null && patchUserField(row, { anlas_monthly: v }),
+        }),
+      ]),
+  },
+  {
+    title: 'Status',
+    key: 'is_active',
+    width: 90,
+    render: (row: UserProfile) =>
+      h(
+        NButton,
+        {
+          size: 'tiny',
+          ghost: true,
+          type: row.is_active ? 'success' : 'error',
+          onClick: () => patchUserField(row, { is_active: !row.is_active }),
+        },
+        () => (row.is_active ? 'Active' : 'Disabled')
+      ),
+  },
+  {
+    title: 'API Token',
+    key: 'api_token',
+    width: 135,
+    render: (row: UserProfile) => {
+      if (!row.api_token) return '-'
+      const short = `${row.api_token.slice(0, 7)}…${row.api_token.slice(-4)}`
+      return h(
+        'code',
+        {
+          class: 'code-text',
+          style: 'cursor:pointer;font-size:11px;',
+          title: 'Click to copy',
+          onClick: () => {
+            navigator.clipboard.writeText(row.api_token!)
+            message.success('API token copied')
+          },
+        },
+        short
+      )
+    },
+  },
+  {
+    title: 'Invited By',
+    key: 'invited_by_username',
+    width: 105,
+    render: (row: UserProfile) => row.invited_by_username || '-',
   },
 ]
 
 const availableCodeColumns = [
-  { title: 'Code', key: 'code', width: 160,
-    render: (row: any) => h('code', { class: 'code-text' }, row.code)
+  {
+    title: 'Code',
+    key: 'code',
+    width: 150,
+    render: (row: InviteCodeItem) => h('code', { class: 'code-text' }, row.code),
   },
-  { title: 'Created By', key: 'created_by_username', width: 120 },
-  { title: 'Created', key: 'created_at', width: 160,
-    render: (row: any) => new Date(row.created_at).toLocaleString()
+  {
+    title: 'Tier',
+    key: 'grants_vip',
+    width: 110,
+    render: (row: InviteCodeItem) =>
+      row.grants_vip
+        ? h(
+            NTag,
+            {
+              size: 'small',
+              round: true,
+              bordered: false,
+              style: 'background:rgba(167,139,250,0.22);color:#c4b5fd;',
+            },
+            () => '✦ VIP Invite'
+          )
+        : h(NTag, { size: 'small', round: true, bordered: false }, () => 'Standard'),
   },
-  { title: '', key: 'copy', width: 80,
-    render: (row: any) => h(NButton, {
-      size: 'tiny', quaternary: true, onClick: () => copyCode(row.code)
-    }, () => 'Copy')
+  {
+    title: 'V5 Quota',
+    key: 'v5_limits',
+    width: 120,
+    render: (row: InviteCodeItem) =>
+      row.grants_vip ? `${row.vip_v5_daily ?? 10}/d · ${row.vip_v5_weekly ?? 50}/w` : '—',
+  },
+  { title: 'Note', key: 'note', width: 150, render: (row: InviteCodeItem) => row.note || '-' },
+  {
+    title: 'Created',
+    key: 'created_at',
+    width: 150,
+    render: (row: InviteCodeItem) => new Date(row.created_at).toLocaleString(),
+  },
+  {
+    title: 'Actions',
+    key: 'actions',
+    width: 185,
+    render: (row: InviteCodeItem) =>
+      h(NSpace, { size: 4, wrap: false }, () => [
+        h(NButton, { size: 'tiny', secondary: true, onClick: () => copyCode(row.code) }, () => 'Copy'),
+        h(
+          NButton,
+          { size: 'tiny', secondary: true, type: 'primary', onClick: () => copyInviteLink(row.code) },
+          () => 'Link'
+        ),
+        h(
+          NButton,
+          { size: 'tiny', quaternary: true, type: 'error', onClick: () => removeUnusedCode(row) },
+          () => 'Del'
+        ),
+      ]),
   },
 ]
 
 const usedCodeColumns = [
-  { title: 'Code', key: 'code', width: 160,
-    render: (row: any) => h('code', { class: 'code-text used' }, row.code)
+  {
+    title: 'Code',
+    key: 'code',
+    width: 150,
+    render: (row: InviteCodeItem) => h('code', { class: 'code-text used' }, row.code),
   },
-  { title: 'Created By', key: 'created_by_username', width: 120 },
-  { title: 'Used By', key: 'used_by_username', width: 120,
-    render: (row: any) => h(NTag, { size: 'small', round: true, bordered: false, type: 'info' }, () => row.used_by_username)
+  {
+    title: 'Tier',
+    key: 'grants_vip',
+    width: 95,
+    render: (row: InviteCodeItem) => (row.grants_vip ? '✦ VIP' : 'Standard'),
   },
-  { title: 'Used At', key: 'used_at', width: 160,
-    render: (row: any) => row.used_at ? new Date(row.used_at).toLocaleString() : '-'
+  { title: 'Note', key: 'note', width: 130, render: (row: InviteCodeItem) => row.note || '-' },
+  {
+    title: 'Used By',
+    key: 'used_by_username',
+    width: 120,
+    render: (row: InviteCodeItem) =>
+      h(NTag, { size: 'small', round: true, bordered: false, type: 'info' }, () => row.used_by_username),
+  },
+  {
+    title: 'Used At',
+    key: 'used_at',
+    width: 160,
+    render: (row: InviteCodeItem) => (row.used_at ? new Date(row.used_at).toLocaleString() : '-'),
   },
 ]
 
 const logColumns = [
   { title: 'User', key: 'username', width: 100 },
-  { title: 'Prompt', key: 'prompt', width: 250, ellipsis: { tooltip: true } },
-  { title: 'Model', key: 'model', width: 140 },
-  { title: 'Size', key: 'size', width: 100, render: (r: any) => `${r.width}x${r.height}` },
-  { title: 'Status', key: 'status', width: 90,
-    render: (r: any) => h(NTag, {
-      size: 'small', round: true, bordered: false,
-      type: r.status === 'completed' ? 'success' : r.status === 'failed' ? 'error' : 'warning'
-    }, () => r.status)
+  {
+    title: 'Src',
+    key: 'source',
+    width: 64,
+    render: (r: GenerationLogItem) =>
+      h(
+        NTag,
+        { size: 'tiny', round: true, bordered: false, type: r.source === 'proxy' ? 'info' : 'default' },
+        () => (r.source === 'proxy' ? 'API' : 'Web')
+      ),
   },
-  { title: 'Time', key: 'created_at', width: 160,
-    render: (r: any) => new Date(r.created_at).toLocaleString()
+  { title: 'Prompt', key: 'prompt', width: 240, ellipsis: { tooltip: true } },
+  {
+    title: 'Model',
+    key: 'model',
+    width: 165,
+    render: (r: GenerationLogItem) =>
+      h('span', { style: r.is_v5 ? 'color:#c4b5fd;font-weight:600;' : '' }, [
+        r.is_v5 ? '✦ ' : '',
+        r.model,
+      ]),
+  },
+  { title: 'Size', key: 'size', width: 92, render: (r: GenerationLogItem) => `${r.width}×${r.height}` },
+  {
+    title: 'Anlas',
+    key: 'cost_anlas',
+    width: 64,
+    render: (r: GenerationLogItem) => (r.cost_anlas > 0 ? `⚡${r.cost_anlas}` : '0'),
+  },
+  {
+    title: 'Status',
+    key: 'status',
+    width: 90,
+    render: (r: GenerationLogItem) => {
+      const tag = h(
+        NTag,
+        {
+          size: 'small',
+          round: true,
+          bordered: false,
+          type: r.status === 'completed' ? 'success' : r.status === 'failed' ? 'error' : 'warning',
+        },
+        () => r.status
+      )
+      if (!r.error_message) return tag
+      return h(NTooltip, { trigger: 'hover' }, { trigger: () => tag, default: () => r.error_message })
+    },
+  },
+  {
+    title: 'Time',
+    key: 'created_at',
+    width: 155,
+    render: (r: GenerationLogItem) => new Date(r.created_at).toLocaleString(),
   },
 ]
 </script>
 
 <template>
   <div class="admin-page">
-    <h2 class="page-title">Admin Panel</h2>
+    <div class="admin-head">
+      <h2 class="page-title">Admin Console</h2>
+      <div class="upstream-pill" v-if="upstream">
+        <template v-if="upstream.available">
+          <span class="up-tier">{{ upstream.tier }}</span>
+          <span class="up-anlas">
+            ⚡ {{ upstream.total_anlas?.toLocaleString() }} Anlas
+            <small>({{ upstream.fixed_anlas?.toLocaleString() }} sub + {{ upstream.purchased_anlas?.toLocaleString() }} paid)</small>
+          </span>
+        </template>
+        <span v-else class="up-err">Upstream status unavailable</span>
+        <NButton size="tiny" quaternary :loading="refreshingUpstream" @click="loadUpstream(true)">
+          ↻
+        </NButton>
+      </div>
+    </div>
 
-    <NGrid :cols="4" :x-gap="12" :y-gap="12" style="margin-bottom: 20px">
+    <NGrid cols="2 s:3 m:5" responsive="screen" :x-gap="12" :y-gap="12" style="margin-bottom: 18px">
       <NGi>
-        <NCard size="small" :bordered="false" class="stat-card">
-          <NStatistic label="Total Users" :value="stats.total_users || 0" />
+        <NCard size="small" :bordered="false">
+          <NStatistic label="Users (Active)" :value="`${stats.active_users} / ${stats.total_users}`" />
         </NCard>
       </NGi>
       <NGi>
-        <NCard size="small" :bordered="false" class="stat-card">
-          <NStatistic label="Active Users" :value="stats.active_users || 0" />
+        <NCard size="small" :bordered="false" class="vip-stat">
+          <NStatistic label="✦ VIP Accounts" :value="stats.vip_users" />
         </NCard>
       </NGi>
       <NGi>
-        <NCard size="small" :bordered="false" class="stat-card">
-          <NStatistic label="Today" :value="stats.generations_today || 0" />
+        <NCard size="small" :bordered="false">
+          <NStatistic label="Today Total" :value="stats.generations_today" />
         </NCard>
       </NGi>
       <NGi>
-        <NCard size="small" :bordered="false" class="stat-card">
-          <NStatistic label="Queue" :value="stats.queue_length || 0" />
+        <NCard size="small" :bordered="false">
+          <NStatistic label="V5 Today / Week" :value="`${stats.v5_generations_today} / ${stats.v5_generations_week}`" />
+        </NCard>
+      </NGi>
+      <NGi>
+        <NCard size="small" :bordered="false">
+          <NStatistic label="Active Queue" :value="stats.queue_length" />
         </NCard>
       </NGi>
     </NGrid>
 
     <NTabs type="line" animated>
-      <NTabPane name="users" tab="Users">
-        <NDataTable :columns="userColumns" :data="users" :bordered="false" size="small" />
+      <NTabPane name="users" tab="Users & VIP">
+        <NDataTable
+          :columns="userColumns"
+          :data="users"
+          :bordered="false"
+          size="small"
+          :scroll-x="1050"
+        />
       </NTabPane>
 
       <NTabPane name="codes" tab="Invite Codes">
-        <NSpace style="margin-bottom: 16px" align="center">
-          <NInputNumber v-model:value="newCodeCount" :min="1" :max="50" size="small" style="width: 80px" />
-          <NButton size="small" type="primary" @click="generateCodes">Generate Codes</NButton>
-          <NTag size="small" round :bordered="false" type="warning">
-            {{ availableCodes.length }} available
-          </NTag>
-          <NTag size="small" round :bordered="false" type="default">
-            {{ usedCodes.length }} used
-          </NTag>
-        </NSpace>
+        <NCard size="small" :bordered="false" style="margin-bottom: 16px">
+          <NSpace align="center" :size="12" wrap>
+            <span class="field-lbl">Count</span>
+            <NInputNumber v-model:value="newCodeCount" :min="1" :max="50" size="small" style="width: 78px" />
 
-        <h4 class="section-title">Available Codes</h4>
+            <label class="vip-toggle">
+              <NSwitch v-model:value="newCodeVip" size="small" />
+              <span>✦ Grant VIP (V5)</span>
+            </label>
+
+            <template v-if="newCodeVip">
+              <span class="field-lbl">V5/Day</span>
+              <NInputNumber v-model:value="newCodeV5Daily" :min="1" :max="500" size="small" style="width: 74px" />
+              <span class="field-lbl">V5/Week</span>
+              <NInputNumber v-model:value="newCodeV5Weekly" :min="0" :max="5000" size="small" style="width: 82px" />
+            </template>
+
+            <NInput
+              v-model:value="newCodeNote"
+              size="small"
+              placeholder="Optional note (e.g. friend's name)"
+              style="width: 190px"
+            />
+
+            <NButton size="small" type="primary" @click="generateCodes">
+              {{ newCodeVip ? 'Generate VIP Codes' : 'Generate Codes' }}
+            </NButton>
+          </NSpace>
+        </NCard>
+
+        <h4 class="section-title">Available Codes ({{ availableCodes.length }})</h4>
         <NDataTable
           :columns="availableCodeColumns"
           :data="availableCodes"
           :bordered="false"
           size="small"
+          :scroll-x="820"
           style="margin-bottom: 20px"
         />
 
-        <h4 class="section-title used">Used Codes</h4>
+        <h4 class="section-title used">Used Codes ({{ usedCodes.length }})</h4>
         <NDataTable
           :columns="usedCodeColumns"
           :data="usedCodes"
           :bordered="false"
           size="small"
+          :scroll-x="680"
         />
       </NTabPane>
 
       <NTabPane name="logs" tab="Generation Logs">
-        <NSpace style="margin-bottom: 12px" align="center">
-          <NInput v-model:value="logSearch" placeholder="Search by username" size="small" style="width: 200px" clearable />
-          <NButton size="small" @click="loadLogs">Search</NButton>
+        <NSpace style="margin-bottom: 12px" align="center" wrap>
+          <NInput
+            v-model:value="logSearch"
+            placeholder="Filter by username"
+            size="small"
+            style="width: 180px"
+            clearable
+            @keyup.enter="logPage = 1; loadLogs()"
+          />
+          <NSelect
+            v-model:value="logSource"
+            size="small"
+            style="width: 120px"
+            :options="[
+              { label: 'All Sources', value: 'all' },
+              { label: 'Web UI', value: 'web' },
+              { label: 'API Proxy', value: 'proxy' },
+            ]"
+            @update:value="logPage = 1; loadLogs()"
+          />
+          <label class="vip-toggle">
+            <NSwitch v-model:value="logV5Only" size="small" @update:value="logPage = 1; loadLogs()" />
+            <span>V5 Only</span>
+          </label>
+          <NButton size="small" type="primary" secondary @click="logPage = 1; loadLogs()">Apply</NButton>
         </NSpace>
-        <NDataTable :columns="logColumns" :data="logs" :bordered="false" size="small" />
+
+        <NDataTable :columns="logColumns" :data="logs" :bordered="false" size="small" :scroll-x="1020" />
+
         <NSpace justify="center" style="margin-top: 12px" :size="8">
           <NButton size="small" :disabled="logPage <= 1" @click="logPage--; loadLogs()">Prev</NButton>
-          <NTag size="small" round :bordered="false" type="default">Page {{ logPage }}</NTag>
-          <NButton size="small" @click="logPage++; loadLogs()">Next</NButton>
+          <NTag size="small" round :bordered="false">Page {{ logPage }}</NTag>
+          <NButton size="small" :disabled="logs.length < 50" @click="logPage++; loadLogs()">Next</NButton>
         </NSpace>
       </NTabPane>
     </NTabs>
@@ -250,45 +612,105 @@ const logColumns = [
 
 <style scoped>
 .admin-page {
-  max-width: 1200px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .page-title {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  margin-bottom: 16px;
-  background: linear-gradient(90deg, #dfca4f, #b89838);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-1);
 }
 
-.stat-card {
-  border-radius: 10px !important;
+.upstream-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.up-tier {
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+.up-anlas {
+  font-family: var(--n-font-family-mono, monospace);
+  color: var(--text-1);
+}
+
+.up-anlas small {
+  color: var(--text-3);
+}
+
+.up-err {
+  color: var(--text-3);
+}
+
+.vip-stat {
+  border: 1px solid rgba(167, 139, 250, 0.3) !important;
+}
+
+.field-lbl {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.vip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--accent-vip);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #b89838;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-gold);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 8px;
 }
 
 .section-title.used {
-  color: #5a6e5a;
+  color: var(--text-3);
 }
 </style>
 
 <style>
+.mono-dim {
+  font-size: 11px;
+  font-family: var(--n-font-family-mono, monospace);
+  color: var(--text-3);
+}
+.mono-vip {
+  font-size: 11px;
+  font-family: var(--n-font-family-mono, monospace);
+  color: var(--accent-vip);
+}
 .code-text {
-  font-size: 13px;
-  letter-spacing: 1px;
-  color: var(--n-text-color1, #b89838);
+  font-family: var(--n-font-family-mono, monospace);
+  font-size: 12.5px;
+  color: var(--accent-gold);
 }
 .code-text.used {
   text-decoration: line-through;
-  color: var(--n-text-color3, #5a6e5a);
+  color: var(--text-3);
 }
 </style>

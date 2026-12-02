@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, date
+from datetime import date, datetime, timedelta
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from database import get_db
-from models import User
+from models import User, current_iso_week
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
@@ -29,17 +29,28 @@ def create_token(user_id: int, role: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-async def refresh_quotas(user: User, db: AsyncSession):
+def can_use_v5(user: User) -> bool:
+    return user.role == "admin" or bool(user.is_vip)
+
+
+async def refresh_quotas(user: User, db: AsyncSession) -> None:
     changed = False
     today = date.today()
     current_month = today.strftime("%Y-%m")
+    week_now = current_iso_week(today)
 
     if user.quota_reset_date < today:
         user.quota_used_today = 0
+        user.v5_used_today = 0
         user.quota_reset_date = today
         changed = True
 
-    if user.anlas_reset_month < current_month:
+    if not user.v5_reset_week or user.v5_reset_week != week_now:
+        user.v5_used_week = 0
+        user.v5_reset_week = week_now
+        changed = True
+
+    if not user.anlas_reset_month or user.anlas_reset_month < current_month:
         user.anlas_used_month = 0
         user.anlas_reset_month = current_month
         changed = True
@@ -48,11 +59,9 @@ async def refresh_quotas(user: User, db: AsyncSession):
         await db.commit()
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    token = credentials.credentials
+async def resolve_user_from_token(token: str, db: AsyncSession) -> User:
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
 
     if token.startswith("nsk-"):
         result = await db.execute(select(User).where(User.api_token == token))
@@ -71,6 +80,13 @@ async def get_current_user(
 
     await refresh_quotas(user, db)
     return user
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    return await resolve_user_from_token(credentials.credentials, db)
 
 
 async def require_admin(user: User = Depends(get_current_user)) -> User:

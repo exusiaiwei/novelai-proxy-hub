@@ -1,6 +1,8 @@
 services:
   nai-site:
     build: .
+    # For GitOps / doco-cd deployment, swap `build: .` for:
+    # image: ghcr.io/exusiaiwei/novelai-proxy-hub:latest
     container_name: nai-site
     restart: unless-stopped
     environment:
@@ -11,6 +13,12 @@ services:
       - nai_site_data:/app/data
     networks:
       - npm_proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 networks:
   npm_proxy:

@@ -13,12 +13,17 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+const PUBLIC_PATHS = ['/login', '/register', '/terms', '/privacy']
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
-      router.push('/login')
+      const current = router.currentRoute.value.path
+      if (!PUBLIC_PATHS.includes(current)) {
+        router.push('/login')
+      }
     }
     return Promise.reject(error)
   }

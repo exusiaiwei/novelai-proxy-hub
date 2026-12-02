@@ -1,26 +1,70 @@
 <script setup lang="ts">
-import { NSelect, NSlider, NInputNumber, NSwitch, NSpace } from 'naive-ui'
-import { computed } from 'vue'
+import { computed, h } from 'vue'
+import { NInputNumber, NSelect, NSlider, NSwitch } from 'naive-ui'
+import type { SelectOption } from 'naive-ui'
+import type { ModelInfo } from '../../api/generate'
 
 const model = defineModel<string>('model', { default: 'nai-diffusion-4-5-full' })
 const sampler = defineModel<string>('sampler', { default: 'k_euler_ancestral' })
+const noiseSchedule = defineModel<'karras' | 'exponential' | 'polyexponential'>('noiseSchedule', {
+  default: 'karras',
+})
 const steps = defineModel<number>('steps', { default: 28 })
-const scale = defineModel<number>('scale', { default: 6.0 })
+const scale = defineModel<number>('scale', { default: 5.5 })
+const cfgRescale = defineModel<number>('cfgRescale', { default: 0.0 })
+const varietyBoost = defineModel<boolean>('varietyBoost', { default: false })
+const straightAlpha = defineModel<boolean>('straightAlpha', { default: false })
+const nSamples = defineModel<number>('nSamples', { default: 1 })
 const seed = defineModel<number | null>('seed', { default: null })
-const qualityToggle = defineModel<boolean>('qualityToggle', { default: true })
 
 const props = defineProps<{
-  models: { id: string; name: string }[]
+  models: ModelInfo[]
   samplers: string[]
+  noiseSchedules: string[]
+  lastSeed?: number
 }>()
 
+const activeModelInfo = computed(() => props.models.find((m) => m.id === model.value))
+
 const modelOptions = computed(() =>
-  props.models.map((m) => ({ label: m.name, value: m.id }))
+  props.models.map((m) => ({
+    label: m.name,
+    value: m.id,
+    meta: m,
+  }))
 )
 
-const samplerOptions = computed(() =>
-  props.samplers.map((s) => ({ label: s, value: s }))
-)
+const samplerOptions = computed(() => props.samplers.map((s) => ({ label: s, value: s })))
+const noiseOptions = computed(() => props.noiseSchedules.map((n) => ({ label: n, value: n })))
+
+function renderModelLabel(option: SelectOption) {
+  const m = option.meta as ModelInfo | undefined
+  if (!m) return String(option.label ?? '')
+  return h(
+    'div',
+    { style: 'display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;' },
+    [
+      h(
+        'span',
+        {
+          style: m.locked
+            ? 'opacity:0.55;display:inline-flex;align-items:center;gap:5px;'
+            : 'display:inline-flex;align-items:center;gap:5px;',
+        },
+        [m.locked ? '🔒 ' : '', m.name]
+      ),
+      h(
+        'span',
+        {
+          style: m.vip_only
+            ? 'font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:linear-gradient(135deg,rgba(167,139,250,0.28),rgba(229,193,101,0.25));color:#c4b5fd;border:1px solid rgba(167,139,250,0.4);'
+            : 'font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(148,163,210,0.14);color:#8b95b3;',
+        },
+        m.badge
+      ),
+    ]
+  )
+}
 
 function randomSeed() {
   seed.value = Math.floor(Math.random() * 4294967295)
@@ -28,105 +72,270 @@ function randomSeed() {
 </script>
 
 <template>
-  <div class="param-panel">
-    <div class="param-row">
-      <label class="label">Model</label>
-      <NSelect v-model:value="model" :options="modelOptions" size="small" />
+  <div class="param-studio">
+    <div class="param-block">
+      <div class="label-row">
+        <span class="section-label">Model</span>
+        <span v-if="activeModelInfo?.vip_only" class="vip-tag">
+          {{ activeModelInfo.locked ? '🔒 VIP Required' : '✦ VIP Active' }}
+        </span>
+      </div>
+      <NSelect
+        v-model:value="model"
+        :options="modelOptions"
+        :render-label="renderModelLabel"
+        size="small"
+      />
     </div>
 
-    <div class="param-row">
-      <label class="label">Sampler</label>
-      <NSelect v-model:value="sampler" :options="samplerOptions" size="small" />
+    <div class="two-col">
+      <div class="param-block">
+        <span class="sub-label">Sampler</span>
+        <NSelect v-model:value="sampler" :options="samplerOptions" size="small" />
+      </div>
+      <div class="param-block">
+        <span class="sub-label">Noise Schedule</span>
+        <NSelect v-model:value="noiseSchedule" :options="noiseOptions" size="small" />
+      </div>
     </div>
 
-    <div class="param-row">
-      <label class="label">Steps <span class="value-badge">{{ steps }}</span></label>
-      <NSlider v-model:value="steps" :min="1" :max="28" :step="1" />
+    <div class="param-block">
+      <div class="label-row">
+        <span class="sub-label">Steps</span>
+        <span class="val-readout" :class="{ warn: !activeModelInfo?.fixed_steps && steps > 28 }">
+          <template v-if="activeModelInfo?.fixed_steps">
+            {{ activeModelInfo.fixed_steps }} · Fixed
+          </template>
+          <template v-else>
+            {{ steps }}<span v-if="steps > 28"> · Anlas</span>
+          </template>
+        </span>
+      </div>
+      <NSlider
+        :value="activeModelInfo?.fixed_steps ?? steps"
+        :disabled="!!activeModelInfo?.fixed_steps"
+        :min="1"
+        :max="50"
+        :step="1"
+        :marks="{ 28: '' }"
+        @update:value="(v: number) => (steps = v)"
+      />
     </div>
 
-    <div class="param-row">
-      <label class="label">CFG Scale <span class="value-badge">{{ scale.toFixed(1) }}</span></label>
-      <NSlider v-model:value="scale" :min="0" :max="10" :step="0.1" />
+    <div class="two-col">
+      <div class="param-block">
+        <div class="label-row">
+          <span class="sub-label">Prompt Guidance</span>
+          <span class="val-readout">{{ scale.toFixed(1) }}</span>
+        </div>
+        <NSlider v-model:value="scale" :min="0" :max="10" :step="0.1" />
+      </div>
+      <div class="param-block">
+        <div class="label-row">
+          <span class="sub-label">CFG Rescale</span>
+          <span class="val-readout">{{ cfgRescale.toFixed(2) }}</span>
+        </div>
+        <NSlider v-model:value="cfgRescale" :min="0" :max="1" :step="0.05" />
+      </div>
     </div>
 
-    <div class="param-row">
-      <label class="label">Seed</label>
-      <NSpace :size="6">
-        <NInputNumber
-          v-model:value="seed"
-          :min="0"
-          :max="4294967295"
-          placeholder="Random"
-          size="small"
-          style="width: 160px"
-        />
-        <button class="icon-btn" @click="randomSeed" title="Random seed">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="8" height="8" rx="1"/><rect x="15" y="1" width="8" height="8" rx="1"/><rect x="1" y="15" width="8" height="8" rx="1"/><rect x="15" y="15" width="8" height="8" rx="1"/></svg>
-        </button>
-        <button class="icon-btn" @click="seed = null" title="Clear seed">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </NSpace>
+    <div class="two-col">
+      <div class="param-block">
+        <div class="label-row">
+          <span class="sub-label">Batch Count</span>
+          <span class="val-readout" :class="{ warn: nSamples > 1 }">
+            {{ nSamples }}<span v-if="nSamples > 1"> · Anlas</span>
+          </span>
+        </div>
+        <div class="batch-pills">
+          <button
+            v-for="n in [1, 2, 3, 4]"
+            :key="n"
+            type="button"
+            class="batch-btn"
+            :class="{ active: nSamples === n }"
+            @click="nSamples = n"
+          >
+            {{ n }}
+          </button>
+        </div>
+      </div>
+
+      <div class="param-block">
+        <span class="sub-label">Seed</span>
+        <div class="seed-row">
+          <NInputNumber
+            v-model:value="seed"
+            :min="0"
+            :max="4294967295"
+            placeholder="Random"
+            :show-button="false"
+            size="small"
+            style="flex: 1"
+          />
+          <button type="button" class="mini-btn" title="Roll random seed" @click="randomSeed">🎲</button>
+          <button
+            v-if="props.lastSeed"
+            type="button"
+            class="mini-btn"
+            title="Use last generated seed"
+            @click="seed = props.lastSeed!"
+          >
+            ↺
+          </button>
+          <button
+            v-if="seed !== null"
+            type="button"
+            class="mini-btn"
+            title="Unlock seed (Random)"
+            @click="seed = null"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
     </div>
 
-    <div class="param-row inline">
-      <NSwitch v-model:value="qualityToggle" size="small" />
-      <span class="switch-label">Quality Tags</span>
+    <div class="toggle-grid">
+      <label class="toggle-chip">
+        <NSwitch v-model:value="varietyBoost" size="small" />
+        <span>Variety+</span>
+      </label>
+      <label v-if="activeModelInfo?.supports_straight_alpha" class="toggle-chip vip-opt">
+        <NSwitch v-model:value="straightAlpha" size="small" />
+        <span>Straight Alpha (V5)</span>
+      </label>
     </div>
   </div>
 </template>
 
 <style scoped>
-.param-panel {
+.param-studio {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.param-row {
+.param-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.param-row.inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
-.label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #b89838;
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  color: var(--accent-gold);
 }
 
-.value-badge {
-  color: #dfca4f;
-  font-weight: 400;
+.sub-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
 }
 
-.switch-label {
-  font-size: 13px;
-  color: #c4bfa8;
+.val-readout {
+  font-size: 11px;
+  font-family: var(--n-font-family-mono, monospace);
+  color: var(--accent-gold);
 }
 
-.icon-btn {
-  background: var(--n-action-color, #143f45);
-  border: 1px solid var(--n-border-color, #2a6e6e44);
-  color: var(--n-text-color3, #8a8570);
-  padding: 4px 6px;
-  border-radius: 4px;
+.val-readout.warn {
+  color: #f5b942;
+}
+
+.vip-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-vip);
+}
+
+.batch-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.batch-btn {
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: var(--n-font-family-mono, monospace);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
   transition: all 0.15s;
 }
 
-.icon-btn:hover {
-  border-color: #b89838;
-  color: #dfca4f;
+.batch-btn:hover {
+  border-color: var(--accent-gold);
+}
+
+.batch-btn.active {
+  background: var(--accent-gold-dim);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.seed-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mini-btn {
+  width: 26px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mini-btn:hover {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.toggle-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.toggle-chip.vip-opt {
+  color: var(--accent-vip);
 }
 </style>
