@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import require_admin
+from auth import refresh_quotas, require_admin
 from database import get_db
 from models import GenerationLog, InviteCode, User
 from schemas import (
@@ -28,6 +28,9 @@ async def list_users(
     result = await db.execute(select(User).order_by(User.created_at.desc()))
     users = result.scalars().all()
 
+    for u in users:
+        await refresh_quotas(u, db)
+
     inviter_ids = {u.invited_by for u in users if u.invited_by}
     inviter_map = {}
     if inviter_ids:
@@ -42,6 +45,9 @@ async def list_users(
             quota_daily=u.quota_daily,
             quota_used_today=u.quota_used_today,
             quota_reset_date=u.quota_reset_date,
+            anlas_monthly=u.anlas_monthly,
+            anlas_used_month=u.anlas_used_month,
+            anlas_reset_month=u.anlas_reset_month,
             is_active=u.is_active,
             created_at=u.created_at,
             invited_by_username=inviter_map.get(u.invited_by),
@@ -65,6 +71,8 @@ async def update_user(
 
     if update.quota_daily is not None:
         user.quota_daily = update.quota_daily
+    if update.anlas_monthly is not None:
+        user.anlas_monthly = update.anlas_monthly
     if update.is_active is not None:
         user.is_active = update.is_active
     if update.role is not None and update.role in ("user", "admin"):
@@ -87,6 +95,9 @@ async def update_user(
         quota_daily=user.quota_daily,
         quota_used_today=user.quota_used_today,
         quota_reset_date=user.quota_reset_date,
+        anlas_monthly=user.anlas_monthly,
+        anlas_used_month=user.anlas_used_month,
+        anlas_reset_month=user.anlas_reset_month,
         is_active=user.is_active,
         created_at=user.created_at,
         invited_by_username=inviter_name,

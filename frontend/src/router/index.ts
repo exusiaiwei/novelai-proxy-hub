@@ -26,6 +26,16 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/terms',
+      name: 'terms',
+      component: () => import('../views/legal/TermsPage.vue'),
+    },
+    {
+      path: '/privacy',
+      name: 'privacy',
+      component: () => import('../views/legal/PrivacyPage.vue'),
+    },
+    {
       path: '/admin',
       name: 'admin',
       component: () => import('../views/AdminPage.vue'),

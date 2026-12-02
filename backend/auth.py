@@ -29,6 +29,25 @@ def create_token(user_id: int, role: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
+async def refresh_quotas(user: User, db: AsyncSession):
+    changed = False
+    today = date.today()
+    current_month = today.strftime("%Y-%m")
+
+    if user.quota_reset_date < today:
+        user.quota_used_today = 0
+        user.quota_reset_date = today
+        changed = True
+
+    if user.anlas_reset_month < current_month:
+        user.anlas_used_month = 0
+        user.anlas_reset_month = current_month
+        changed = True
+
+    if changed:
+        await db.commit()
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db),
@@ -50,12 +69,7 @@ async def get_current_user(
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
 
-    today = date.today()
-    if user.quota_reset_date < today:
-        user.quota_used_today = 0
-        user.quota_reset_date = today
-        await db.commit()
-
+    await refresh_quotas(user, db)
     return user
 
 

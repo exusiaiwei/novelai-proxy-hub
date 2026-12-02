@@ -82,7 +82,7 @@ async def log_proxy_request(user_id: int, path: str, body: bytes, status_str: st
                 height=params.get("height", 0),
                 seed=params.get("seed"),
                 status=status_str,
-                cost_anlas=0,
+                cost_anlas=params.get("_anlas_cost", 0),
                 created_at=datetime.now(),
                 completed_at=datetime.now() if status_str in ("completed", "failed") else None,
             )
@@ -105,17 +105,59 @@ async def proxy_nai(request: Request, path: str):
     if not matched_base:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown endpoint")
 
+    body = await request.body()
+
     async with async_session() as db:
         user = await get_proxy_user(request, db)
 
         is_generation = full_path in GENERATION_PATHS
-        if is_generation:
-            if user.quota_used_today >= user.quota_daily:
-                raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Daily quota exceeded")
-            user.quota_used_today += 1
-            await db.commit()
+        costs_anlas = False
+        anlas_cost = 0
 
-    body = await request.body()
+        if is_generation:
+            import json as _json
+            try:
+                req_data = _json.loads(body) if body else {}
+            except Exception:
+                req_data = {}
+
+            # Block any model that is not V3/V4/V4.5 (e.g. NAI Diffusion V5).
+            # NovelAI V5 uses new model ids and a separate weekly allowance, so it is
+            # deliberately excluded from this shared-subscription proxy.
+            model_name = req_data.get("model", "")
+            allowed_prefixes = ("nai-diffusion-3", "nai-diffusion-4", "nai-diffusion-furry-3")
+            if not any(model_name.startswith(p) for p in allowed_prefixes):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="This model is not allowed by the proxy. Only V3/V4/V4.5 models are supported (V5 is blocked).",
+                )
+
+            try:
+                params = req_data.get("parameters", {})
+                steps = params.get("steps", 28)
+                n_samples = params.get("n_samples", 1)
+                action = req_data.get("action", "generate")
+                w = params.get("width", 832)
+                h = params.get("height", 1216)
+
+                if steps > 28 or n_samples > 1 or action in ("img2img", "inpaint") or (w * h > 1024 * 1024):
+                    costs_anlas = True
+                    anlas_cost = max(1, steps * n_samples * w * h // (1024 * 1024))
+            except Exception:
+                pass
+
+            if costs_anlas:
+                if user.anlas_monthly <= 0:
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anlas generation not enabled for this account")
+                if user.anlas_used_month + anlas_cost > user.anlas_monthly:
+                    raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=f"Monthly Anlas quota exceeded ({user.anlas_used_month}/{user.anlas_monthly})")
+                user.anlas_used_month += anlas_cost
+            else:
+                if user.quota_used_today >= user.quota_daily:
+                    raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Daily free quota exceeded")
+                user.quota_used_today += 1
+
+            await db.commit()
 
     headers = {
         "Authorization": f"Bearer {settings.nai_api_token}",

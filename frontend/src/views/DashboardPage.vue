@@ -64,10 +64,15 @@ const logColumns = [
   <div class="dashboard-page" v-if="!loading && dashboard">
     <h2 class="page-title">Dashboard</h2>
 
-    <NGrid :cols="3" :x-gap="12" :y-gap="12" style="margin-bottom: 20px">
+    <NGrid :cols="4" :x-gap="12" :y-gap="12" style="margin-bottom: 20px">
       <NGi>
         <NCard size="small" :bordered="false">
-          <NStatistic label="Quota Today" :value="`${dashboard.user.quota_used_today} / ${dashboard.user.quota_daily}`" />
+          <NStatistic label="Free Quota Today" :value="`${dashboard.user.quota_used_today} / ${dashboard.user.quota_daily}`" />
+        </NCard>
+      </NGi>
+      <NGi>
+        <NCard size="small" :bordered="false">
+          <NStatistic label="Anlas This Month" :value="`${dashboard.user.anlas_used_month} / ${dashboard.user.anlas_monthly}`" />
         </NCard>
       </NGi>
       <NGi>

@@ -8,6 +8,7 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(..., min_length=6, max_length=100)
     invite_code: str = Field(..., min_length=1, max_length=20)
+    agree_tos: bool = Field(default=False)
 
 
 class LoginRequest(BaseModel):
@@ -27,6 +28,9 @@ class UserResponse(BaseModel):
     quota_daily: int
     quota_used_today: int
     quota_reset_date: date
+    anlas_monthly: int
+    anlas_used_month: int
+    anlas_reset_month: str
     is_active: bool
     created_at: datetime
     invited_by_username: Optional[str] = None
@@ -78,6 +82,7 @@ class TaskStatusResponse(BaseModel):
 
 class AdminUserUpdate(BaseModel):
     quota_daily: Optional[int] = Field(None, ge=0)
+    anlas_monthly: Optional[int] = Field(None, ge=0)
     is_active: Optional[bool] = None
     role: Optional[str] = None
 

@@ -6,7 +6,7 @@ export async function login(username: string, password: string) {
 }
 
 export async function register(username: string, password: string, invite_code: string) {
-  const { data } = await api.post('/auth/register', { username, password, invite_code })
+  const { data } = await api.post('/auth/register', { username, password, invite_code, agree_tos: true })
   return data.access_token as string
 }
 

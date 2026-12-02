@@ -52,6 +52,11 @@ async function setQuota(user: any, quota: number) {
   await loadUsers()
 }
 
+async function setAnlas(user: any, anlas: number) {
+  await updateUser(user.id, { anlas_monthly: anlas })
+  await loadUsers()
+}
+
 async function generateCodes() {
   const codes = await createInviteCodes(newCodeCount.value)
   message.success(`Generated ${codes.length} invite codes`)
@@ -71,8 +76,11 @@ const userColumns = [
       type: row.role === 'admin' ? 'warning' : 'default',
     }, () => row.role)
   },
-  { title: 'Quota', key: 'quota', width: 100,
+  { title: 'Free Quota', key: 'quota', width: 100,
     render: (row: any) => `${row.quota_used_today} / ${row.quota_daily}`
+  },
+  { title: 'Anlas', key: 'anlas', width: 100,
+    render: (row: any) => `${row.anlas_used_month} / ${row.anlas_monthly}`
   },
   { title: 'Status', key: 'is_active', width: 80,
     render: (row: any) => h(NTag, {
@@ -94,17 +102,24 @@ const userColumns = [
   { title: 'Invited By', key: 'invited_by_username', width: 120,
     render: (row: any) => row.invited_by_username || '-'
   },
-  { title: 'Actions', key: 'actions', width: 220,
+  { title: 'Actions', key: 'actions', width: 320,
     render: (row: any) =>
-      h(NSpace, { size: 'small', align: 'center' }, () => [
+      h(NSpace, { size: 'small', align: 'center', wrap: false }, () => [
         h(NButton, {
           size: 'tiny', type: row.is_active ? 'error' : 'success', ghost: true,
           onClick: () => toggleActive(row)
         }, () => row.is_active ? 'Disable' : 'Enable'),
+        h('span', { style: 'font-size:10px;color:#8a8570' }, 'Free:'),
         h(NInputNumber, {
           value: row.quota_daily,
           onUpdateValue: (v: number | null) => v !== null && setQuota(row, v),
-          size: 'tiny', min: 0, style: 'width: 80px',
+          size: 'tiny', min: 0, style: 'width: 70px',
+        }),
+        h('span', { style: 'font-size:10px;color:#8a8570' }, 'Anlas:'),
+        h(NInputNumber, {
+          value: row.anlas_monthly,
+          onUpdateValue: (v: number | null) => v !== null && setAnlas(row, v),
+          size: 'tiny', min: 0, style: 'width: 70px',
         }),
       ]),
   },

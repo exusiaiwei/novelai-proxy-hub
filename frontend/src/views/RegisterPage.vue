@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { NCard, NForm, NFormItem, NInput, NButton, NSpace, useMessage } from 'naive-ui'
+import { NCard, NForm, NFormItem, NInput, NButton, NSpace, NCheckbox, useMessage } from 'naive-ui'
 import { useAuthStore } from '../stores/auth'
 import { useRouter } from 'vue-router'
 
@@ -12,12 +12,17 @@ const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const inviteCode = ref('')
+const agreeTos = ref(false)
 const loading = ref(false)
 
 async function handleRegister() {
   if (!username.value || !password.value || !inviteCode.value) return
   if (password.value !== confirmPassword.value) {
     message.error('Passwords do not match')
+    return
+  }
+  if (!agreeTos.value) {
+    message.error('You must agree to the Terms of Service and Privacy Policy')
     return
   }
   loading.value = true
@@ -54,8 +59,16 @@ async function handleRegister() {
           <NFormItem label="Confirm Password">
             <NInput v-model:value="confirmPassword" type="password" placeholder="Confirm password" @keyup.enter="handleRegister" />
           </NFormItem>
+          <NFormItem>
+            <NCheckbox v-model:checked="agreeTos">
+              I have read and agree to the
+              <a href="/terms" target="_blank" class="legal-link">Terms of Service</a>
+              and
+              <a href="/privacy" target="_blank" class="legal-link">Privacy Policy</a>
+            </NCheckbox>
+          </NFormItem>
           <NSpace vertical :size="12">
-            <NButton type="primary" block :loading="loading" @click="handleRegister">
+            <NButton type="primary" block :loading="loading" :disabled="!agreeTos" @click="handleRegister">
               Register
             </NButton>
             <NButton quaternary block class="switch-btn" @click="router.push('/login')">
@@ -118,5 +131,14 @@ async function handleRegister() {
 .switch-btn {
   color: #8a8570 !important;
   font-size: 13px;
+}
+
+.legal-link {
+  color: #b89838;
+  text-decoration: none;
+}
+.legal-link:hover {
+  color: #dfca4f;
+  text-decoration: underline;
 }
 </style>

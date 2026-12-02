@@ -28,6 +28,9 @@ def build_user_response(user: User, inviter_name: str = None, include_token: boo
         quota_daily=user.quota_daily,
         quota_used_today=user.quota_used_today,
         quota_reset_date=user.quota_reset_date,
+        anlas_monthly=user.anlas_monthly,
+        anlas_used_month=user.anlas_used_month,
+        anlas_reset_month=user.anlas_reset_month,
         is_active=user.is_active,
         created_at=user.created_at,
         invited_by_username=inviter_name,
@@ -45,6 +48,9 @@ async def resolve_inviter_name(db: AsyncSession, invited_by: int = None) -> str 
 
 @router.post("/register", response_model=TokenResponse)
 async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    if not req.agree_tos:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You must agree to the Terms of Service and Privacy Policy")
+
     result = await db.execute(select(InviteCode).where(InviteCode.code == req.invite_code))
     invite = result.scalar_one_or_none()
     if not invite or invite.used_by is not None:
@@ -65,6 +71,8 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
         invite_code_used=req.invite_code,
         created_at=datetime.now(),
         is_active=True,
+        agreed_tos=True,
+        agreed_at=datetime.now(),
     )
     db.add(user)
     await db.flush()
