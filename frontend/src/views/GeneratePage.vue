@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NButton, useMessage } from 'naive-ui'
+import { Lock } from '@lucide/vue'
 import { useAuthStore } from '../stores/auth'
 import { useGenerationStore, type HistoryItem } from '../stores/generation'
 import {
@@ -65,6 +66,7 @@ const charRefs = ref<CharacterReferenceItem[]>([])
 
 const estimate = ref<CostEstimate | null>(null)
 const windowDragging = ref(false)
+const mobileTab = ref<'controls' | 'canvas'>('controls')
 let estimateTimer: ReturnType<typeof setTimeout> | null = null
 
 const activeModel = computed(() => models.value.find((m) => m.id === model.value))
@@ -72,20 +74,17 @@ const supportsCharacters = computed(() => activeModel.value?.supports_characters
 const supportsFreeCoords = computed(() => activeModel.value?.supports_free_coords ?? false)
 const supportsVibe = computed(() => activeModel.value?.supports_vibe ?? true)
 const supportsCharRef = computed(() => activeModel.value?.supports_char_ref ?? true)
+const isV5Medium = computed(() => model.value === 'nai-diffusion-5-full-medium')
 
 const isBusy = computed(() => gen.status === 'queued' || gen.status === 'generating')
-const canGenerate = computed(() => {
-  if (prompt.value.trim().length === 0 || isBusy.value) return false
-  if (estimate.value && !estimate.value.can_afford) return false
-  return true
-})
+const isQuotaBlocked = computed(() => !!(estimate.value && !estimate.value.can_afford))
 
-const costBadgeText = computed(() => {
-  if (!estimate.value) return 'Opus Free'
-  if (estimate.value.requires_vip) return '🔒 VIP Required'
-  if (estimate.value.cost_anlas > 0) return `⚡ ${estimate.value.cost_anlas} Anlas`
-  if (estimate.value.is_v5) return '✦ V5 Quota'
-  return 'Opus Free'
+const costSummaryText = computed(() => {
+  if (!estimate.value) return 'Opus 免费 · Ctrl+Enter'
+  if (estimate.value.requires_vip) return '需 VIP 权限'
+  if (estimate.value.cost_anlas > 0) return `预计 ${estimate.value.cost_anlas} Anlas`
+  if (estimate.value.is_v5) return '消耗 V5 额度 · Ctrl+Enter'
+  return 'Opus 免费 · Ctrl+Enter'
 })
 
 async function refreshEstimate() {
@@ -149,10 +148,9 @@ onMounted(async () => {
     noiseSchedules.value = ns
     ucPresets.value = uc
     resolutions.value = r
-    // Default VIP users to V4.5 or keep V4.5 safe for everyone
     await refreshEstimate()
   } catch {
-    message.error('Failed to load studio configuration')
+    message.error('加载画室配置失败，请刷新重试')
   }
 })
 
@@ -161,10 +159,21 @@ onUnmounted(() => {
 })
 
 async function handleGenerate() {
-  if (!canGenerate.value) {
+  if (isBusy.value) return
+  if (isQuotaBlocked.value) {
     if (estimate.value?.reason) message.warning(estimate.value.reason)
     return
   }
+  if (prompt.value.trim().length === 0) {
+    mobileTab.value = 'controls'
+    message.info('请先填写画面描述（正向）')
+    requestAnimationFrame(() => {
+      document.getElementById('pos-prompt')?.focus()
+    })
+    return
+  }
+
+  mobileTab.value = 'canvas'
 
   const params: GenerateParams = {
     prompt: prompt.value,
@@ -235,7 +244,7 @@ function onImageParsed(meta: ParsedImageMeta) {
     if (found && !found.locked) {
       model.value = found.id
     } else if (found && found.locked) {
-      message.warning('Parsed image used NAI V5 (VIP required); keeping current model')
+      message.warning('该图片使用了 NAI V5（需 VIP 权限），已保留当前模型')
     }
   }
   if (meta.characters && meta.characters.length > 0) {
@@ -273,41 +282,41 @@ function handleRestoreParams(item: HistoryItem) {
     position: c.position || 'AUTO',
     enabled: c.enabled ?? true,
   }))
-  message.success('Parameters restored from session item')
+  message.success('已恢复该样张的全部参数')
 }
 
 function handleSendToI2i(dataUrl: string) {
   i2i.value = { image_base64: dataUrl, strength: 0.65, noise: 0.0 }
   refStudio.value?.openTab('i2i')
-  message.success('Loaded into Img2Img')
+  message.success('已载入至图生图底图')
 }
 
 function handleSendToVibe(dataUrl: string) {
   if (!supportsVibe.value) {
-    message.warning('Vibe Transfer is not supported on the selected model')
+    message.warning('当前所选模型不支持风格迁移')
     return
   }
   if (vibeTransfers.value.length >= 4) {
-    message.warning('Maximum 4 Vibe Transfer images')
+    message.warning('最多添加 4 张风格迁移图')
     return
   }
   vibeTransfers.value = [...vibeTransfers.value, { image_base64: dataUrl, strength: 0.6, info_extracted: 0.7 }]
   refStudio.value?.openTab('vibe')
-  message.success('Added to Vibe Transfer')
+  message.success('已添加至风格迁移')
 }
 
 function handleSendToCharRef(dataUrl: string) {
   if (!supportsCharRef.value) {
-    message.warning('Character Reference requires V4.5 or V5')
+    message.warning('角色参考仅支持 V4.5 或 V5 模型')
     return
   }
   if (charRefs.value.length >= 4) {
-    message.warning('Maximum 4 Character References')
+    message.warning('最多添加 4 张角色参考图')
     return
   }
   charRefs.value = [...charRefs.value, { image_base64: dataUrl, type: 'character&style', strength: 1.0, fidelity: 1.0 }]
   refStudio.value?.openTab('charref')
-  message.success('Added to Character Reference')
+  message.success('已添加至角色参考')
 }
 
 async function onWindowDrop(e: DragEvent) {
@@ -317,10 +326,10 @@ async function onWindowDrop(e: DragEvent) {
   try {
     const meta = await parseImage(file)
     onImageParsed(meta)
-    message.success('Parameters imported from dropped image')
+    message.success('已从拖入的图片中复现参数')
   } catch (err: unknown) {
     const ex = err as { response?: { data?: { detail?: string } } }
-    message.error(ex.response?.data?.detail || 'No NovelAI metadata found in dropped image')
+    message.error(ex.response?.data?.detail || '未在该图片中检测到 NovelAI 元数据')
   }
 }
 </script>
@@ -332,15 +341,46 @@ async function onWindowDrop(e: DragEvent) {
     @dragleave.self="windowDragging = false"
     @drop.prevent="onWindowDrop"
   >
-    <!-- Global PNG Drop Hint -->
     <div v-if="windowDragging" class="global-drop-overlay" @dragleave="windowDragging = false">
-      <div class="drop-frame">Drop NovelAI PNG to import Prompt, Characters & Parameters</div>
+      <div class="drop-frame">松开鼠标导入 NovelAI PNG 元数据</div>
     </div>
 
-    <!-- Left Parameter Dock -->
-    <aside class="studio-dock">
-      <div class="dock-scroll">
-        <section class="dock-card">
+    <!-- Mobile View Switcher (<= 960px) -->
+    <div class="mobile-view-bar" role="tablist" aria-label="移动端画室切换">
+      <button
+        type="button"
+        role="tab"
+        class="mobile-tab-btn"
+        :aria-selected="mobileTab === 'controls'"
+        :class="{ active: mobileTab === 'controls' }"
+        @click="mobileTab = 'controls'"
+      >
+        参数设置
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="mobile-tab-btn"
+        :aria-selected="mobileTab === 'canvas'"
+        :class="{ active: mobileTab === 'canvas' }"
+        @click="mobileTab = 'canvas'"
+      >
+        <span>画布预览</span>
+        <span v-if="isBusy" class="mobile-dot" aria-hidden="true" />
+        <span v-else-if="gen.history.length > 0" class="mobile-count tabular">
+          {{ gen.history.length }}
+        </span>
+      </button>
+    </div>
+
+    <!-- Unified Hairline-Divided Left Drafting Rail (Zero Nested Cards) -->
+    <aside
+      class="drafting-rail"
+      :class="{ 'mobile-hidden': mobileTab !== 'controls' }"
+      aria-label="作画参数面板"
+    >
+      <div class="rail-scroll">
+        <section class="rail-section">
           <PromptEditor
             v-model:prompt="prompt"
             v-model:negativePrompt="negativePrompt"
@@ -352,11 +392,15 @@ async function onWindowDrop(e: DragEvent) {
           />
         </section>
 
-        <section v-if="supportsCharacters" class="dock-card">
-          <CharacterPrompts v-model:characters="characters" :free-coords="supportsFreeCoords" />
+        <section v-if="supportsCharacters" class="rail-section">
+          <CharacterPrompts
+            v-model:characters="characters"
+            :free-coords="supportsFreeCoords"
+            :disable-negative="isV5Medium"
+          />
         </section>
 
-        <section class="dock-card">
+        <section class="rail-section compact">
           <ReferenceStudio
             ref="refStudio"
             v-model:i2i="i2i"
@@ -368,7 +412,7 @@ async function onWindowDrop(e: DragEvent) {
           />
         </section>
 
-        <section class="dock-card">
+        <section class="rail-section">
           <ParameterPanel
             v-model:model="model"
             v-model:sampler="sampler"
@@ -387,7 +431,7 @@ async function onWindowDrop(e: DragEvent) {
           />
         </section>
 
-        <section class="dock-card">
+        <section class="rail-section last">
           <ResolutionPicker
             v-model:width="width"
             v-model:height="height"
@@ -396,35 +440,38 @@ async function onWindowDrop(e: DragEvent) {
         </section>
       </div>
 
-      <!-- Sticky Generate Footer -->
-      <div class="dock-footer">
+      <!-- Pinned Bottom Action Bar -->
+      <div class="rail-footer">
         <div v-if="estimate && !estimate.can_afford && estimate.reason" class="afford-warning">
           {{ estimate.reason }}
         </div>
 
-        <div class="footer-row">
-          <NButton
-            type="primary"
-            size="large"
-            block
-            :disabled="!canGenerate"
-            :loading="isBusy"
-            class="generate-cta"
-            @click="handleGenerate"
-          >
-            <span class="cta-inner">
-              <span>{{ isBusy ? 'Generating...' : 'Generate' }}</span>
-              <span class="cost-chip" :class="{ vip: estimate?.is_v5, paid: (estimate?.cost_anlas || 0) > 0 }">
-                {{ costBadgeText }}
-              </span>
+        <NButton
+          type="primary"
+          size="large"
+          block
+          :disabled="isBusy || isQuotaBlocked"
+          :loading="isBusy"
+          class="generate-cta"
+          @click="handleGenerate"
+        >
+          <span class="cta-inner">
+            <span class="cta-main">{{ isBusy ? '正在作画…' : '开始作画' }}</span>
+            <span class="cta-meta tabular">
+              <Lock v-if="estimate?.requires_vip" :size="12" :stroke-width="1.8" />
+              <span>{{ costSummaryText }}</span>
             </span>
-          </NButton>
-        </div>
+          </span>
+        </NButton>
       </div>
     </aside>
 
-    <!-- Center Darkroom Canvas + Right History Rail -->
+    <!-- Center Light Table Stage + Right Session Proof Rail -->
     <CanvasStage
+      :class="{ 'mobile-hidden': mobileTab !== 'canvas' }"
+      :target-width="width"
+      :target-height="height"
+      :model-name="activeModel?.name"
       @use-seed="(s) => (seed = s)"
       @send-to-i2i="handleSendToI2i"
       @send-to-vibe="handleSendToVibe"
@@ -448,110 +495,166 @@ async function onWindowDrop(e: DragEvent) {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(11, 13, 20, 0.8);
-  backdrop-filter: blur(4px);
+  background: var(--overlay-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.drop-frame {
-  padding: 28px 42px;
-  border-radius: 14px;
-  border: 2px dashed var(--accent-gold);
-  background: var(--bg-surface);
-  color: var(--accent-gold);
-  font-size: 16px;
-  font-weight: 600;
+.mobile-view-bar {
+  display: none;
 }
 
-.studio-dock {
-  width: 410px;
+.drop-frame {
+  padding: 24px 36px;
+  border-radius: 6px;
+  border: 1.5px dashed var(--accent-primary);
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.drafting-rail {
+  width: 392px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-base);
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
   height: 100%;
   min-height: 0;
 }
 
-.dock-scroll {
+.rail-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-.dock-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 12px;
+.rail-section {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.dock-footer {
-  padding: 10px 12px 12px;
+.rail-section.compact {
+  padding: 8px 16px;
+}
+
+.rail-section.last {
+  border-bottom: none;
+}
+
+.rail-footer {
+  padding: 10px 16px 12px;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .afford-warning {
-  font-size: 11.5px;
-  color: #fca5a5;
-  background: rgba(248, 113, 113, 0.12);
-  border: 1px solid rgba(248, 113, 113, 0.28);
-  padding: 6px 9px;
-  border-radius: 7px;
-  line-height: 1.4;
+  font-size: 12px;
+  color: var(--state-err);
+  background: rgba(227, 93, 91, 0.1);
+  border: 1px solid rgba(227, 93, 91, 0.3);
+  padding: 6px 10px;
+  border-radius: 5px;
+  line-height: 1.45;
 }
 
 .generate-cta {
-  height: 44px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+  height: 42px;
+  font-weight: 600;
+}
+
+.generate-cta :deep(.n-button__content) {
+  width: 100%;
 }
 
 .cta-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cta-main {
+  font-size: 14px;
+}
+
+.cta-meta {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.cost-chip {
-  font-size: 11px;
-  font-weight: 700;
-  font-family: var(--n-font-family-mono, monospace);
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(11, 13, 20, 0.22);
-}
-
-.cost-chip.vip {
-  background: rgba(88, 28, 135, 0.35);
-  color: #f3e8ff;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.9;
 }
 
 @media (max-width: 960px) {
   .studio-workspace {
     flex-direction: column;
-    height: auto;
-    overflow: visible;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
-  .studio-dock {
-    width: 100%;
-    height: auto;
-    border-right: none;
+  .mobile-view-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--bg-surface);
     border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
   }
-  .dock-scroll {
-    overflow: visible;
+  .mobile-tab-btn {
+    height: 36px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .mobile-tab-btn.active {
+    color: var(--text-1);
+    font-weight: 600;
+    border-bottom-color: var(--accent-primary);
+  }
+  .mobile-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+  }
+  .mobile-count {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    color: var(--text-2);
+  }
+  .drafting-rail {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    border-right: none;
+    border-bottom: none;
+  }
+  .rail-scroll {
+    flex: 1;
+    overflow-y: auto;
+  }
+  .mobile-hidden {
+    display: none !important;
   }
 }
 </style>

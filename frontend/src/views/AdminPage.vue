@@ -2,15 +2,11 @@
 import { computed, h, onMounted, ref } from 'vue'
 import {
   NButton,
-  NCard,
   NDataTable,
-  NGi,
-  NGrid,
   NInput,
   NInputNumber,
   NSelect,
   NSpace,
-  NStatistic,
   NSwitch,
   NTabPane,
   NTabs,
@@ -18,6 +14,7 @@ import {
   NTooltip,
   useMessage,
 } from 'naive-ui'
+import { Copy, Link2, RefreshCw, Trash2 } from '@lucide/vue'
 import {
   createInviteCodes,
   deleteInviteCode,
@@ -50,14 +47,12 @@ const stats = ref<AdminStats>({
 const upstream = ref<UpstreamStatus | null>(null)
 const refreshingUpstream = ref(false)
 
-// Invite code creation form
 const newCodeCount = ref(3)
 const newCodeVip = ref(false)
 const newCodeV5Daily = ref<number | null>(10)
 const newCodeV5Weekly = ref<number | null>(50)
 const newCodeNote = ref('')
 
-// Log filters
 const logSearch = ref('')
 const logSource = ref<'all' | 'web' | 'proxy'>('all')
 const logV5Only = ref(false)
@@ -74,7 +69,7 @@ async function loadUsers() {
   try {
     users.value = await fetchUsers()
   } catch {
-    message.error('Failed to load users')
+    message.error('加载用户列表失败')
   }
 }
 
@@ -82,7 +77,7 @@ async function loadCodes() {
   try {
     inviteCodes.value = await fetchInviteCodes()
   } catch {
-    message.error('Failed to load invite codes')
+    message.error('加载邀请码失败')
   }
 }
 
@@ -94,7 +89,7 @@ async function loadLogs() {
       v5_only: logV5Only.value,
     })
   } catch {
-    message.error('Failed to load logs')
+    message.error('加载作画日志失败')
   }
 }
 
@@ -111,7 +106,7 @@ async function loadUpstream(refresh = false) {
   try {
     upstream.value = await fetchUpstreamStatus(refresh)
   } catch {
-    upstream.value = { available: false, error: 'Unable to fetch upstream status' }
+    upstream.value = { available: false, error: '无法连接上游账号状态' }
   } finally {
     refreshingUpstream.value = false
   }
@@ -122,7 +117,7 @@ async function patchUserField(user: UserProfile, patch: Record<string, unknown>)
     await updateUser(user.id, patch)
     await Promise.all([loadUsers(), loadStats()])
   } catch {
-    message.error('Failed to update user')
+    message.error('更新用户信息失败')
   }
 }
 
@@ -135,57 +130,61 @@ async function generateCodes() {
       vip_v5_weekly: newCodeVip.value ? newCodeV5Weekly.value : null,
       note: newCodeNote.value.trim() || null,
     })
-    message.success(
-      `Generated ${created.length} ${newCodeVip.value ? 'VIP' : 'standard'} invite code(s)`
-    )
+    message.success(`已生成 ${created.length} 个${newCodeVip.value ? ' VIP ' : '普通'}邀请码`)
     newCodeNote.value = ''
     await loadCodes()
   } catch {
-    message.error('Failed to generate codes')
+    message.error('生成邀请码失败')
   }
 }
 
 async function removeUnusedCode(code: InviteCodeItem) {
   try {
     await deleteInviteCode(code.id)
-    message.success('Invite code deleted')
+    message.success('已删除该邀请码')
     await loadCodes()
   } catch {
-    message.error('Failed to delete code')
+    message.error('删除邀请码失败')
   }
 }
 
 function copyCode(code: string) {
   navigator.clipboard.writeText(code)
-  message.success('Invite code copied')
+  message.success('已复制邀请码')
 }
 
 function copyInviteLink(code: string) {
   const url = `${window.location.origin}/register?code=${encodeURIComponent(code)}`
   navigator.clipboard.writeText(url)
-  message.success('Registration link copied')
+  message.success('已复制注册链接')
+}
+
+const STATUS_ZH: Record<string, string> = {
+  completed: '完成',
+  failed: '失败',
+  queued: '排队中',
+  generating: '绘制中',
+  cancelled: '已取消',
 }
 
 const userColumns = [
   {
-    title: 'User',
+    title: '用户',
     key: 'username',
-    width: 150,
+    width: 130,
     render: (row: UserProfile) =>
       h('div', { style: 'display:flex;align-items:center;gap:6px;' }, [
         h('strong', row.username),
         row.role === 'admin'
-          ? h(NTag, { size: 'tiny', round: true, bordered: false, type: 'warning' }, () => 'admin')
+          ? h(NTag, { size: 'tiny', bordered: false, type: 'warning' }, () => '管理员')
           : row.is_vip
             ? h(
-                NTag,
+                'span',
                 {
-                  size: 'tiny',
-                  round: true,
-                  bordered: false,
-                  style: 'background:rgba(167,139,250,0.22);color:#c4b5fd;',
+                  style:
+                    'font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px;border:1px solid var(--accent-primary-text);color:var(--accent-primary-text);line-height:1.3;',
                 },
-                () => '✦ VIP'
+                'VIP'
               )
             : null,
       ]),
@@ -193,7 +192,7 @@ const userColumns = [
   {
     title: 'VIP',
     key: 'is_vip',
-    width: 68,
+    width: 58,
     render: (row: UserProfile) =>
       h(NSwitch, {
         size: 'small',
@@ -203,46 +202,46 @@ const userColumns = [
       }),
   },
   {
-    title: 'Free / Day',
+    title: '普通 / 日',
     key: 'quota_daily',
-    width: 138,
+    width: 118,
     render: (row: UserProfile) =>
-      h(NSpace, { size: 6, align: 'center', wrap: false }, () => [
-        h('span', { class: 'mono-dim' }, `${row.quota_used_today}/`),
+      h(NSpace, { size: 4, align: 'center', wrap: false }, () => [
+        h('span', { class: 'mono-dim tabular' }, `${row.quota_used_today}/`),
         h(NInputNumber, {
           value: row.quota_daily,
           size: 'tiny',
           min: 0,
           showButton: false,
-          style: 'width: 64px',
+          style: 'width: 56px',
           onUpdateValue: (v: number | null) => v !== null && patchUserField(row, { quota_daily: v }),
         }),
       ]),
   },
   {
-    title: 'V5 Day / Week',
+    title: 'V5 日 / 周',
     key: 'v5_quota',
-    width: 215,
+    width: 185,
     render: (row: UserProfile) =>
       row.is_vip
         ? h(NSpace, { size: 4, align: 'center', wrap: false }, () => [
-            h('span', { class: 'mono-vip' }, `${row.v5_used_today}/`),
+            h('span', { class: 'mono-dim tabular' }, `${row.v5_used_today}/`),
             h(NInputNumber, {
               value: row.v5_quota_daily,
               size: 'tiny',
               min: 0,
               showButton: false,
-              style: 'width: 54px',
+              style: 'width: 48px',
               onUpdateValue: (v: number | null) =>
                 v !== null && patchUserField(row, { v5_quota_daily: v }),
             }),
-            h('span', { class: 'mono-dim' }, `· ${row.v5_used_week}/`),
+            h('span', { class: 'mono-dim tabular' }, `· ${row.v5_used_week}/`),
             h(NInputNumber, {
               value: row.v5_quota_weekly,
               size: 'tiny',
               min: 0,
               showButton: false,
-              style: 'width: 56px',
+              style: 'width: 50px',
               onUpdateValue: (v: number | null) =>
                 v !== null && patchUserField(row, { v5_quota_weekly: v }),
             }),
@@ -250,55 +249,55 @@ const userColumns = [
         : h('span', { class: 'mono-dim' }, '—'),
   },
   {
-    title: 'Anlas / Mo',
+    title: 'Anlas / 月',
     key: 'anlas_monthly',
-    width: 145,
+    width: 122,
     render: (row: UserProfile) =>
-      h(NSpace, { size: 6, align: 'center', wrap: false }, () => [
-        h('span', { class: 'mono-dim' }, `${row.anlas_used_month}/`),
+      h(NSpace, { size: 4, align: 'center', wrap: false }, () => [
+        h('span', { class: 'mono-dim tabular' }, `${row.anlas_used_month}/`),
         h(NInputNumber, {
           value: row.anlas_monthly,
           size: 'tiny',
           min: 0,
           showButton: false,
-          style: 'width: 68px',
+          style: 'width: 60px',
           onUpdateValue: (v: number | null) =>
             v !== null && patchUserField(row, { anlas_monthly: v }),
         }),
       ]),
   },
   {
-    title: 'Status',
+    title: '状态',
     key: 'is_active',
-    width: 90,
+    width: 72,
     render: (row: UserProfile) =>
       h(
         NButton,
         {
           size: 'tiny',
-          ghost: true,
+          secondary: true,
           type: row.is_active ? 'success' : 'error',
           onClick: () => patchUserField(row, { is_active: !row.is_active }),
         },
-        () => (row.is_active ? 'Active' : 'Disabled')
+        () => (row.is_active ? '正常' : '已停用')
       ),
   },
   {
-    title: 'API Token',
+    title: 'API 令牌',
     key: 'api_token',
-    width: 135,
+    width: 124,
     render: (row: UserProfile) => {
-      if (!row.api_token) return '-'
+      if (!row.api_token) return '—'
       const short = `${row.api_token.slice(0, 7)}…${row.api_token.slice(-4)}`
       return h(
         'code',
         {
           class: 'code-text',
           style: 'cursor:pointer;font-size:11px;',
-          title: 'Click to copy',
+          title: '点击复制',
           onClick: () => {
             navigator.clipboard.writeText(row.api_token!)
-            message.success('API token copied')
+            message.success('已复制用户令牌')
           },
         },
         short
@@ -306,68 +305,72 @@ const userColumns = [
     },
   },
   {
-    title: 'Invited By',
+    title: '邀请人',
     key: 'invited_by_username',
-    width: 105,
-    render: (row: UserProfile) => row.invited_by_username || '-',
+    width: 82,
+    render: (row: UserProfile) => row.invited_by_username || '—',
   },
 ]
 
 const availableCodeColumns = [
   {
-    title: 'Code',
+    title: '邀请码',
     key: 'code',
-    width: 150,
+    width: 155,
     render: (row: InviteCodeItem) => h('code', { class: 'code-text' }, row.code),
   },
   {
-    title: 'Tier',
+    title: '类型',
     key: 'grants_vip',
-    width: 110,
+    width: 100,
     render: (row: InviteCodeItem) =>
       row.grants_vip
         ? h(
-            NTag,
+            'span',
             {
-              size: 'small',
-              round: true,
-              bordered: false,
-              style: 'background:rgba(167,139,250,0.22);color:#c4b5fd;',
+              style:
+                'font-size:11px;font-weight:600;padding:1px 6px;border-radius:3px;border:1px solid var(--accent-primary-text);color:var(--accent-primary-text);',
             },
-            () => '✦ VIP Invite'
+            'VIP 邀请码'
           )
-        : h(NTag, { size: 'small', round: true, bordered: false }, () => 'Standard'),
+        : h('span', { style: 'font-size:12px;color:var(--text-3);' }, '普通'),
   },
   {
-    title: 'V5 Quota',
+    title: 'V5 初始配额',
     key: 'v5_limits',
     width: 120,
     render: (row: InviteCodeItem) =>
-      row.grants_vip ? `${row.vip_v5_daily ?? 10}/d · ${row.vip_v5_weekly ?? 50}/w` : '—',
+      row.grants_vip
+        ? h('span', { class: 'mono-vip tabular' }, `${row.vip_v5_daily ?? 10}/日 · ${row.vip_v5_weekly ?? 50}/周`)
+        : '—',
   },
-  { title: 'Note', key: 'note', width: 150, render: (row: InviteCodeItem) => row.note || '-' },
+  { title: '备注', key: 'note', width: 150, render: (row: InviteCodeItem) => row.note || '—' },
   {
-    title: 'Created',
+    title: '创建时间',
     key: 'created_at',
-    width: 150,
-    render: (row: InviteCodeItem) => new Date(row.created_at).toLocaleString(),
+    width: 155,
+    render: (row: InviteCodeItem) => new Date(row.created_at).toLocaleString('zh-CN'),
   },
   {
-    title: 'Actions',
+    title: '操作',
     key: 'actions',
-    width: 185,
+    width: 210,
     render: (row: InviteCodeItem) =>
-      h(NSpace, { size: 4, wrap: false }, () => [
-        h(NButton, { size: 'tiny', secondary: true, onClick: () => copyCode(row.code) }, () => 'Copy'),
+      h(NSpace, { size: 6, wrap: false }, () => [
+        h(
+          NButton,
+          { size: 'tiny', secondary: true, onClick: () => copyCode(row.code) },
+          { icon: () => h(Copy, { size: 12, strokeWidth: 1.6 }), default: () => '复制码' }
+        ),
         h(
           NButton,
           { size: 'tiny', secondary: true, type: 'primary', onClick: () => copyInviteLink(row.code) },
-          () => 'Link'
+          { icon: () => h(Link2, { size: 12, strokeWidth: 1.6 }), default: () => '复制链接' }
         ),
         h(
           NButton,
           { size: 'tiny', quaternary: true, type: 'error', onClick: () => removeUnusedCode(row) },
-          () => 'Del'
+          { icon: () => h(Trash2, { size: 12, strokeWidth: 1.6 }) }
         ),
       ]),
   },
@@ -375,88 +378,83 @@ const availableCodeColumns = [
 
 const usedCodeColumns = [
   {
-    title: 'Code',
+    title: '邀请码',
     key: 'code',
-    width: 150,
+    width: 155,
     render: (row: InviteCodeItem) => h('code', { class: 'code-text used' }, row.code),
   },
   {
-    title: 'Tier',
+    title: '类型',
     key: 'grants_vip',
-    width: 95,
-    render: (row: InviteCodeItem) => (row.grants_vip ? '✦ VIP' : 'Standard'),
+    width: 90,
+    render: (row: InviteCodeItem) => (row.grants_vip ? 'VIP' : '普通'),
   },
-  { title: 'Note', key: 'note', width: 130, render: (row: InviteCodeItem) => row.note || '-' },
+  { title: '备注', key: 'note', width: 140, render: (row: InviteCodeItem) => row.note || '—' },
   {
-    title: 'Used By',
+    title: '使用者',
     key: 'used_by_username',
     width: 120,
-    render: (row: InviteCodeItem) =>
-      h(NTag, { size: 'small', round: true, bordered: false, type: 'info' }, () => row.used_by_username),
+    render: (row: InviteCodeItem) => row.used_by_username || '—',
   },
   {
-    title: 'Used At',
+    title: '使用时间',
     key: 'used_at',
-    width: 160,
-    render: (row: InviteCodeItem) => (row.used_at ? new Date(row.used_at).toLocaleString() : '-'),
+    width: 165,
+    render: (row: InviteCodeItem) => (row.used_at ? new Date(row.used_at).toLocaleString('zh-CN') : '—'),
   },
 ]
 
 const logColumns = [
-  { title: 'User', key: 'username', width: 100 },
+  { title: '用户', key: 'username', width: 100 },
   {
-    title: 'Src',
+    title: '来源',
     key: 'source',
-    width: 64,
+    width: 68,
     render: (r: GenerationLogItem) =>
       h(
         NTag,
-        { size: 'tiny', round: true, bordered: false, type: r.source === 'proxy' ? 'info' : 'default' },
-        () => (r.source === 'proxy' ? 'API' : 'Web')
+        { size: 'tiny', bordered: false, type: r.source === 'proxy' ? 'info' : 'default' },
+        () => (r.source === 'proxy' ? 'API' : '网页')
       ),
   },
-  { title: 'Prompt', key: 'prompt', width: 240, ellipsis: { tooltip: true } },
+  { title: '提示词', key: 'prompt', width: 240, ellipsis: { tooltip: true } },
   {
-    title: 'Model',
+    title: '模型',
     key: 'model',
-    width: 165,
+    width: 170,
     render: (r: GenerationLogItem) =>
-      h('span', { style: r.is_v5 ? 'color:#c4b5fd;font-weight:600;' : '' }, [
-        r.is_v5 ? '✦ ' : '',
-        r.model,
-      ]),
+      h('span', { style: r.is_v5 ? 'color:var(--accent-primary-text);font-weight:600;' : '' }, r.model),
   },
-  { title: 'Size', key: 'size', width: 92, render: (r: GenerationLogItem) => `${r.width}×${r.height}` },
+  { title: '尺寸', key: 'size', width: 92, render: (r: GenerationLogItem) => `${r.width}×${r.height}` },
   {
     title: 'Anlas',
     key: 'cost_anlas',
     width: 64,
-    render: (r: GenerationLogItem) => (r.cost_anlas > 0 ? `⚡${r.cost_anlas}` : '0'),
+    render: (r: GenerationLogItem) => (r.cost_anlas > 0 ? String(r.cost_anlas) : '0'),
   },
   {
-    title: 'Status',
+    title: '状态',
     key: 'status',
-    width: 90,
+    width: 78,
     render: (r: GenerationLogItem) => {
       const tag = h(
         NTag,
         {
           size: 'small',
-          round: true,
           bordered: false,
           type: r.status === 'completed' ? 'success' : r.status === 'failed' ? 'error' : 'warning',
         },
-        () => r.status
+        () => STATUS_ZH[r.status] || r.status
       )
       if (!r.error_message) return tag
       return h(NTooltip, { trigger: 'hover' }, { trigger: () => tag, default: () => r.error_message })
     },
   },
   {
-    title: 'Time',
+    title: '时间',
     key: 'created_at',
-    width: 155,
-    render: (r: GenerationLogItem) => new Date(r.created_at).toLocaleString(),
+    width: 156,
+    render: (r: GenerationLogItem) => new Date(r.created_at).toLocaleString('zh-CN'),
   },
 ]
 </script>
@@ -464,156 +462,165 @@ const logColumns = [
 <template>
   <div class="admin-page">
     <div class="admin-head">
-      <h2 class="page-title">Admin Console</h2>
-      <div class="upstream-pill" v-if="upstream">
+      <h1 class="page-title">后台管理</h1>
+      <div class="upstream-bar tabular" v-if="upstream">
         <template v-if="upstream.available">
-          <span class="up-tier">{{ upstream.tier }}</span>
+          <span class="up-tier">上游 {{ upstream.tier }}</span>
+          <span class="up-sep" />
           <span class="up-anlas">
-            ⚡ {{ upstream.total_anlas?.toLocaleString() }} Anlas
-            <small>({{ upstream.fixed_anlas?.toLocaleString() }} sub + {{ upstream.purchased_anlas?.toLocaleString() }} paid)</small>
+            剩余 {{ upstream.total_anlas?.toLocaleString() }} Anlas
+            <small>（订阅 {{ upstream.fixed_anlas?.toLocaleString() }} + 购入 {{ upstream.purchased_anlas?.toLocaleString() }}）</small>
           </span>
         </template>
-        <span v-else class="up-err">Upstream status unavailable</span>
-        <NButton size="tiny" quaternary :loading="refreshingUpstream" @click="loadUpstream(true)">
-          ↻
-        </NButton>
+        <span v-else class="up-err">上游订阅状态暂不可用</span>
+        <button
+          type="button"
+          class="refresh-btn"
+          title="刷新上游余额"
+          aria-label="刷新上游余额"
+          :disabled="refreshingUpstream"
+          @click="loadUpstream(true)"
+        >
+          <RefreshCw :size="13" :stroke-width="1.6" :class="{ spin: refreshingUpstream }" />
+        </button>
       </div>
     </div>
 
-    <NGrid cols="2 s:3 m:5" responsive="screen" :x-gap="12" :y-gap="12" style="margin-bottom: 18px">
-      <NGi>
-        <NCard size="small" :bordered="false">
-          <NStatistic label="Users (Active)" :value="`${stats.active_users} / ${stats.total_users}`" />
-        </NCard>
-      </NGi>
-      <NGi>
-        <NCard size="small" :bordered="false" class="vip-stat">
-          <NStatistic label="✦ VIP Accounts" :value="stats.vip_users" />
-        </NCard>
-      </NGi>
-      <NGi>
-        <NCard size="small" :bordered="false">
-          <NStatistic label="Today Total" :value="stats.generations_today" />
-        </NCard>
-      </NGi>
-      <NGi>
-        <NCard size="small" :bordered="false">
-          <NStatistic label="V5 Today / Week" :value="`${stats.v5_generations_today} / ${stats.v5_generations_week}`" />
-        </NCard>
-      </NGi>
-      <NGi>
-        <NCard size="small" :bordered="false">
-          <NStatistic label="Active Queue" :value="stats.queue_length" />
-        </NCard>
-      </NGi>
-    </NGrid>
+    <!-- Divided Tabular Metrics Bar -->
+    <section class="metric-strip tabular" aria-label="全站运行概览">
+      <div class="metric-cell">
+        <span class="m-label">活跃 / 总用户</span>
+        <span class="m-val">{{ stats.active_users }} / {{ stats.total_users }}</span>
+      </div>
+      <div class="metric-cell accent">
+        <span class="m-label">VIP 账户</span>
+        <span class="m-val">{{ stats.vip_users }}</span>
+      </div>
+      <div class="metric-cell">
+        <span class="m-label">今日总出图</span>
+        <span class="m-val">{{ stats.generations_today }}</span>
+      </div>
+      <div class="metric-cell">
+        <span class="m-label">V5 今日 / 本周</span>
+        <span class="m-val">{{ stats.v5_generations_today }} / {{ stats.v5_generations_week }}</span>
+      </div>
+      <div class="metric-cell">
+        <span class="m-label">当前排队</span>
+        <span class="m-val">{{ stats.queue_length }}</span>
+      </div>
+    </section>
 
-    <NTabs type="line" animated>
-      <NTabPane name="users" tab="Users & VIP">
-        <NDataTable
-          :columns="userColumns"
-          :data="users"
-          :bordered="false"
-          size="small"
-          :scroll-x="1050"
-        />
-      </NTabPane>
+    <section class="console-body">
+      <NTabs type="line">
+        <NTabPane name="users" tab="用户与 VIP 权限">
+          <NDataTable
+            :columns="userColumns"
+            :data="users"
+            :bordered="false"
+            size="small"
+            :scroll-x="890"
+          />
+        </NTabPane>
 
-      <NTabPane name="codes" tab="Invite Codes">
-        <NCard size="small" :bordered="false" style="margin-bottom: 16px">
-          <NSpace align="center" :size="12" wrap>
-            <span class="field-lbl">Count</span>
-            <NInputNumber v-model:value="newCodeCount" :min="1" :max="50" size="small" style="width: 78px" />
+        <NTabPane name="codes" tab="邀请码发放">
+          <div class="code-generator">
+            <NSpace align="center" :size="12" wrap>
+              <span class="field-lbl">数量</span>
+              <NInputNumber v-model:value="newCodeCount" :min="1" :max="50" size="small" style="width: 76px" />
 
-            <label class="vip-toggle">
-              <NSwitch v-model:value="newCodeVip" size="small" />
-              <span>✦ Grant VIP (V5)</span>
-            </label>
+              <label class="vip-toggle">
+                <NSwitch v-model:value="newCodeVip" size="small" />
+                <span>生成 VIP 邀请码（开通 V5）</span>
+              </label>
 
-            <template v-if="newCodeVip">
-              <span class="field-lbl">V5/Day</span>
-              <NInputNumber v-model:value="newCodeV5Daily" :min="1" :max="500" size="small" style="width: 74px" />
-              <span class="field-lbl">V5/Week</span>
-              <NInputNumber v-model:value="newCodeV5Weekly" :min="0" :max="5000" size="small" style="width: 82px" />
-            </template>
+              <template v-if="newCodeVip">
+                <span class="field-lbl">V5 日额</span>
+                <NInputNumber v-model:value="newCodeV5Daily" :min="1" :max="500" size="small" style="width: 72px" />
+                <span class="field-lbl">V5 周额</span>
+                <NInputNumber v-model:value="newCodeV5Weekly" :min="0" :max="5000" size="small" style="width: 80px" />
+              </template>
 
+              <NInput
+                v-model:value="newCodeNote"
+                size="small"
+                placeholder="备注（如受邀人称呼，可选）"
+                style="width: 190px"
+              />
+
+              <NButton size="small" type="primary" @click="generateCodes">
+                {{ newCodeVip ? '生成 VIP 邀请码' : '生成普通邀请码' }}
+              </NButton>
+            </NSpace>
+          </div>
+
+          <h3 class="sub-heading">可用邀请码（{{ availableCodes.length }}）</h3>
+          <NDataTable
+            :columns="availableCodeColumns"
+            :data="availableCodes"
+            :bordered="false"
+            size="small"
+            :scroll-x="860"
+            style="margin-bottom: 22px"
+          />
+
+          <h3 class="sub-heading muted">已使用邀请码（{{ usedCodes.length }}）</h3>
+          <NDataTable
+            :columns="usedCodeColumns"
+            :data="usedCodes"
+            :bordered="false"
+            size="small"
+            :scroll-x="680"
+          />
+        </NTabPane>
+
+        <NTabPane name="logs" tab="作画审计日志">
+          <NSpace style="margin-bottom: 12px" align="center" wrap>
             <NInput
-              v-model:value="newCodeNote"
+              v-model:value="logSearch"
+              placeholder="按用户名筛选"
               size="small"
-              placeholder="Optional note (e.g. friend's name)"
-              style="width: 190px"
+              style="width: 180px"
+              clearable
+              @keyup.enter="logPage = 1; loadLogs()"
             />
-
-            <NButton size="small" type="primary" @click="generateCodes">
-              {{ newCodeVip ? 'Generate VIP Codes' : 'Generate Codes' }}
-            </NButton>
+            <NSelect
+              v-model:value="logSource"
+              size="small"
+              style="width: 118px"
+              :options="[
+                { label: '全部来源', value: 'all' },
+                { label: '网页画室', value: 'web' },
+                { label: 'API 中转', value: 'proxy' },
+              ]"
+              @update:value="logPage = 1; loadLogs()"
+            />
+            <label class="vip-toggle">
+              <NSwitch v-model:value="logV5Only" size="small" @update:value="logPage = 1; loadLogs()" />
+              <span>仅看 V5</span>
+            </label>
+            <NButton size="small" secondary type="primary" @click="logPage = 1; loadLogs()">查询</NButton>
           </NSpace>
-        </NCard>
 
-        <h4 class="section-title">Available Codes ({{ availableCodes.length }})</h4>
-        <NDataTable
-          :columns="availableCodeColumns"
-          :data="availableCodes"
-          :bordered="false"
-          size="small"
-          :scroll-x="820"
-          style="margin-bottom: 20px"
-        />
+          <NDataTable :columns="logColumns" :data="logs" :bordered="false" size="small" :scroll-x="1000" />
 
-        <h4 class="section-title used">Used Codes ({{ usedCodes.length }})</h4>
-        <NDataTable
-          :columns="usedCodeColumns"
-          :data="usedCodes"
-          :bordered="false"
-          size="small"
-          :scroll-x="680"
-        />
-      </NTabPane>
-
-      <NTabPane name="logs" tab="Generation Logs">
-        <NSpace style="margin-bottom: 12px" align="center" wrap>
-          <NInput
-            v-model:value="logSearch"
-            placeholder="Filter by username"
-            size="small"
-            style="width: 180px"
-            clearable
-            @keyup.enter="logPage = 1; loadLogs()"
-          />
-          <NSelect
-            v-model:value="logSource"
-            size="small"
-            style="width: 120px"
-            :options="[
-              { label: 'All Sources', value: 'all' },
-              { label: 'Web UI', value: 'web' },
-              { label: 'API Proxy', value: 'proxy' },
-            ]"
-            @update:value="logPage = 1; loadLogs()"
-          />
-          <label class="vip-toggle">
-            <NSwitch v-model:value="logV5Only" size="small" @update:value="logPage = 1; loadLogs()" />
-            <span>V5 Only</span>
-          </label>
-          <NButton size="small" type="primary" secondary @click="logPage = 1; loadLogs()">Apply</NButton>
-        </NSpace>
-
-        <NDataTable :columns="logColumns" :data="logs" :bordered="false" size="small" :scroll-x="1020" />
-
-        <NSpace justify="center" style="margin-top: 12px" :size="8">
-          <NButton size="small" :disabled="logPage <= 1" @click="logPage--; loadLogs()">Prev</NButton>
-          <NTag size="small" round :bordered="false">Page {{ logPage }}</NTag>
-          <NButton size="small" :disabled="logs.length < 50" @click="logPage++; loadLogs()">Next</NButton>
-        </NSpace>
-      </NTabPane>
-    </NTabs>
+          <NSpace justify="center" style="margin-top: 14px" :size="8">
+            <NButton size="small" secondary :disabled="logPage <= 1" @click="logPage--; loadLogs()">上一页</NButton>
+            <span class="page-ind tabular">第 {{ logPage }} 页</span>
+            <NButton size="small" secondary :disabled="logs.length < 50" @click="logPage++; loadLogs()">下一页</NButton>
+          </NSpace>
+        </NTabPane>
+      </NTabs>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .admin-page {
-  max-width: 1280px;
+  max-width: 1260px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .admin-head {
@@ -622,46 +629,126 @@ const logColumns = [
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 16px;
 }
 
 .page-title {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
   color: var(--text-1);
 }
 
-.upstream-pill {
+.upstream-bar {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 5px 10px 5px 12px;
-  border-radius: 999px;
+  border-radius: 5px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   font-size: 12px;
 }
 
 .up-tier {
-  font-weight: 700;
-  color: var(--accent-gold);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.up-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-subtle);
 }
 
 .up-anlas {
-  font-family: var(--n-font-family-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-1);
 }
 
 .up-anlas small {
+  font-family: var(--font-sans);
   color: var(--text-3);
 }
 
 .up-err {
+  color: var(--text-2);
+}
+
+.refresh-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-2);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.refresh-btn:hover {
+  color: var(--text-1);
+  background: var(--bg-elevated);
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.metric-cell {
+  padding: 14px 18px;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metric-cell:last-child {
+  border-right: none;
+}
+
+.m-label {
+  font-size: 12px;
   color: var(--text-3);
 }
 
-.vip-stat {
-  border: 1px solid rgba(167, 139, 250, 0.3) !important;
+.m-val {
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.metric-cell.accent .m-val {
+  color: var(--accent-primary-text);
+}
+
+.console-body {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 14px 18px 20px;
+}
+
+.code-generator {
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
 }
 
 .field-lbl {
@@ -674,40 +761,53 @@ const logColumns = [
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: var(--accent-vip);
-  font-weight: 600;
+  color: var(--text-1);
   cursor: pointer;
 }
 
-.section-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--accent-gold);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
+.sub-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 10px;
 }
 
-.section-title.used {
+.sub-heading.muted {
   color: var(--text-3);
+}
+
+.page-ind {
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 0 8px;
+  line-height: 28px;
+}
+
+@media (max-width: 900px) {
+  .metric-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .metric-cell {
+    border-bottom: 1px solid var(--border-subtle);
+  }
 }
 </style>
 
 <style>
 .mono-dim {
-  font-size: 11px;
-  font-family: var(--n-font-family-mono, monospace);
+  font-size: 11.5px;
+  font-family: var(--font-mono);
   color: var(--text-3);
 }
 .mono-vip {
-  font-size: 11px;
-  font-family: var(--n-font-family-mono, monospace);
-  color: var(--accent-vip);
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--accent-primary-text);
 }
 .code-text {
-  font-family: var(--n-font-family-mono, monospace);
+  font-family: var(--font-mono);
   font-size: 12.5px;
-  color: var(--accent-gold);
+  color: var(--text-1);
 }
 .code-text.used {
   text-decoration: line-through;

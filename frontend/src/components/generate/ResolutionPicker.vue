@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NInputNumber, NSelect, NSpace } from 'naive-ui'
+import { NInputNumber, NSelect } from 'naive-ui'
+import { ArrowLeftRight } from '@lucide/vue'
 import type { ResolutionPreset } from '../../api/generate'
 
 const width = defineModel<number>('width', { default: 832 })
@@ -11,6 +12,19 @@ const props = defineProps<{
 }>()
 
 const presetValue = ref('832x1216')
+
+const LABEL_ZH: Record<string, string> = {
+  'Normal Portrait': '标准竖图',
+  'Normal Landscape': '标准横图',
+  'Normal Square': '标准方图',
+  'Tall Portrait': '修长竖图',
+  'Wide Landscape': '宽幅横图',
+  'Classic Portrait': '经典竖图',
+  'Classic Landscape': '经典横图',
+  'Large Portrait': '大画幅竖图',
+  'Large Landscape': '大画幅横图',
+  'Large Square': '大画幅方图',
+}
 
 function syncPresetFromDims() {
   const key = `${width.value}x${height.value}`
@@ -23,14 +37,20 @@ watch([width, height, () => props.resolutions], syncPresetFromDims, { immediate:
 const presetOptions = computed(() => {
   const freeItems = props.resolutions
     .filter((r) => r.free)
-    .map((r) => ({ label: `${r.label} (${r.width}×${r.height})`, value: `${r.width}x${r.height}` }))
+    .map((r) => ({
+      label: `${LABEL_ZH[r.label] || r.label} (${r.width}×${r.height})`,
+      value: `${r.width}x${r.height}`,
+    }))
   const paidItems = props.resolutions
     .filter((r) => !r.free)
-    .map((r) => ({ label: `⚡ ${r.label} (${r.width}×${r.height})`, value: `${r.width}x${r.height}` }))
+    .map((r) => ({
+      label: `${LABEL_ZH[r.label] || r.label} (${r.width}×${r.height}) · Anlas`,
+      value: `${r.width}x${r.height}`,
+    }))
   return [
-    { type: 'group', label: 'Normal (Opus Free)', key: 'free', children: freeItems },
-    { type: 'group', label: 'Large (Anlas)', key: 'paid', children: paidItems },
-    { label: 'Custom Dimensions', value: 'custom' },
+    { type: 'group', label: '标准画幅（Opus 免费）', key: 'free', children: freeItems },
+    { type: 'group', label: '高分辨率（消耗 Anlas）', key: 'paid', children: paidItems },
+    { label: '自定义像素尺寸', value: 'custom' },
   ]
 })
 
@@ -39,10 +59,10 @@ const isOpusFreeSize = computed(() => width.value * height.value <= 1024 * 1024)
 const megapixels = computed(() => ((width.value * height.value) / 1_000_000).toFixed(2))
 
 const aspectBoxStyle = computed(() => {
-  const maxSide = 22
+  const maxSide = 20
   const ratio = width.value / Math.max(1, height.value)
-  const w = ratio >= 1 ? maxSide : Math.max(8, Math.round(maxSide * ratio))
-  const h = ratio <= 1 ? maxSide : Math.max(8, Math.round(maxSide / ratio))
+  const w = ratio >= 1 ? maxSide : Math.max(7, Math.round(maxSide * ratio))
+  const h = ratio <= 1 ? maxSide : Math.max(7, Math.round(maxSide / ratio))
   return { width: `${w}px`, height: `${h}px` }
 })
 
@@ -78,11 +98,11 @@ function onCustomHeight(val: number | null) {
 <template>
   <div class="res-picker">
     <div class="res-top">
-      <span class="section-label">Image Size</span>
-      <div class="res-meta">
+      <span class="section-label">画幅尺寸</span>
+      <div class="res-meta tabular">
         <span class="mp-text">{{ megapixels }} MP</span>
-        <span class="tier-pill" :class="{ paid: !isOpusFreeSize }">
-          {{ isOpusFreeSize ? 'Free' : 'Anlas' }}
+        <span class="tier-text" :class="{ paid: !isOpusFreeSize }">
+          {{ isOpusFreeSize ? '免费画幅' : '消耗 Anlas' }}
         </span>
       </div>
     </div>
@@ -98,22 +118,28 @@ function onCustomHeight(val: number | null) {
         style="flex: 1"
         @update:value="onPresetChange"
       />
-      <button type="button" class="swap-btn" title="Swap width & height" @click="swapDimensions">
-        ⇄
+      <button
+        type="button"
+        class="swap-btn"
+        title="互换宽高"
+        aria-label="互换宽高"
+        @click="swapDimensions"
+      >
+        <ArrowLeftRight :size="13" :stroke-width="1.6" />
       </button>
     </div>
 
-    <NSpace v-if="isCustom" style="margin-top: 8px" :size="8" align="center">
+    <div v-if="isCustom" class="custom-dims">
       <NInputNumber
         :value="width"
         :min="64"
         :max="1600"
         :step="64"
         size="small"
-        style="width: 112px"
+        style="flex: 1"
         @update:value="onCustomWidth"
       >
-        <template #prefix>W</template>
+        <template #prefix>宽</template>
       </NInputNumber>
       <span class="x-sep">×</span>
       <NInputNumber
@@ -122,12 +148,12 @@ function onCustomHeight(val: number | null) {
         :max="1600"
         :step="64"
         size="small"
-        style="width: 112px"
+        style="flex: 1"
         @update:value="onCustomHeight"
       >
-        <template #prefix>H</template>
+        <template #prefix>高</template>
       </NInputNumber>
-    </NSpace>
+    </div>
   </div>
 </template>
 
@@ -135,47 +161,40 @@ function onCustomHeight(val: number | null) {
 .res-picker {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .res-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
 }
 
 .section-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--accent-gold);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
 }
 
 .res-meta {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
 }
 
 .mp-text {
-  font-size: 10.5px;
-  font-family: var(--n-font-family-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-3);
 }
 
-.tier-pill {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(74, 222, 128, 0.14);
-  color: #4ade80;
+.tier-text {
+  font-weight: 500;
+  color: var(--state-ok);
 }
 
-.tier-pill.paid {
-  background: var(--accent-gold-dim);
-  color: var(--accent-gold);
+.tier-text.paid {
+  color: var(--state-warn);
 }
 
 .res-select-row {
@@ -187,7 +206,7 @@ function onCustomHeight(val: number | null) {
 .aspect-preview {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   display: flex;
@@ -197,16 +216,15 @@ function onCustomHeight(val: number | null) {
 }
 
 .aspect-box {
-  border: 1.5px solid var(--accent-gold);
-  border-radius: 2px;
-  background: var(--accent-gold-dim);
-  transition: all 0.18s;
+  border: 1.5px solid var(--text-2);
+  border-radius: 1.5px;
+  transition: width 0.16s ease, height 0.16s ease;
 }
 
 .swap-btn {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 5px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-input);
   color: var(--text-2);
@@ -214,13 +232,18 @@ function onCustomHeight(val: number | null) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  transition: all 0.15s;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .swap-btn:hover {
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.custom-dims {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .x-sep {

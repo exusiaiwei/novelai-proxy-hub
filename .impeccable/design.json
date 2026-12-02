@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T20:10:00Z",
+  "title": "Design System: NAI 画室",
+  "extensions": {
+    "colorMeta": {
+      "vermilion-stroke": {
+        "role": "primary",
+        "displayName": "Vermilion Stroke",
+        "canonical": "#d94e3b",
+        "tonalRamp": ["#2d0e0a", "#521a13", "#7d281d", "#a93627", "#d94e3b", "#e67363", "#f2a79c", "#fbe4e0"]
+      },
+      "vermilion-fill-dark": {
+        "role": "primary",
+        "displayName": "Vermilion CTA Fill (Dark)",
+        "canonical": "#ce4532",
+        "tonalRamp": ["#2a0d09", "#4c1710", "#762419", "#a13222", "#ce4532", "#de6c5b", "#efa296", "#fae1dd"]
+      },
+      "vermilion-text-dark": {
+        "role": "primary",
+        "displayName": "Vermilion Text Ink (Dark)",
+        "canonical": "#eb6b58",
+        "tonalRamp": ["#33120d", "#5b2018", "#883125", "#b94636", "#eb6b58", "#f18c7d", "#f7b7ad", "#fde7e3"]
+      },
+      "vermilion-light": {
+        "role": "primary",
+        "displayName": "Vermilion Seal (Light)",
+        "canonical": "#c5412f",
+        "tonalRamp": ["#270b08", "#48150e", "#6f2116", "#992f20", "#c5412f", "#d86858", "#eaa095", "#f9dfdb"]
+      },
+      "cobalt-tech": {
+        "role": "secondary",
+        "displayName": "Technical Cobalt",
+        "canonical": "#4c7ef3",
+        "tonalRamp": ["#0d1936", "#182e63", "#264896", "#3763c7", "#4c7ef3", "#739bf6", "#a4bef9", "#e1ebfe"]
+      },
+      "darkroom-stage": {
+        "role": "neutral",
+        "displayName": "Darkroom Stage",
+        "canonical": "#11100f",
+        "tonalRamp": ["#0c0b0a", "#11100f", "#1b1a18", "#2d2b28", "#4c4943", "#78736a", "#b2aba0", "#f1ede4"]
+      },
+      "drafting-rail": {
+        "role": "neutral",
+        "displayName": "Drafting Rail Charcoal",
+        "canonical": "#1b1a18",
+        "tonalRamp": ["#11100f", "#161514", "#1b1a18", "#24221f", "#3a3732", "#686259", "#969086", "#f1ede4"]
+      },
+      "paper-mat": {
+        "role": "neutral",
+        "displayName": "Genga Desk Mat",
+        "canonical": "#ebe7de",
+        "tonalRamp": ["#1f1d1a", "#46413b", "#635d54", "#8c857a", "#b7b0a3", "#d8d2c6", "#ebe7de", "#fdfcf8"]
+      },
+      "paper-rail": {
+        "role": "neutral",
+        "displayName": "Genga Paper Rail",
+        "canonical": "#fbf9f4",
+        "tonalRamp": ["#1f1d1a", "#3d3934", "#635d54", "#8b8479", "#b5aea2", "#dcd7cb", "#f5f2eb", "#fbf9f4"]
+      },
+      "ivory-ink": {
+        "role": "neutral",
+        "displayName": "Warm Ivory Ink",
+        "canonical": "#f1ede4",
+        "tonalRamp": ["#131210", "#24221f", "#46413b", "#6e685f", "#969086", "#b8b1a6", "#ded8cc", "#f1ede4"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display / Page Title", "purpose": "Dashboard, Admin, and Auth sheet headings." },
+      "headline": { "displayName": "Mono Headline", "purpose": "Optical viewfinder pixel readout and KPI strip numerals." },
+      "title": { "displayName": "Title / CTA", "purpose": "Header wordmark, primary generation CTA, and panel headers." },
+      "body": { "displayName": "Body", "purpose": "Prompt textareas, table rows, and standard UI copy." },
+      "label": { "displayName": "Section Label", "purpose": "Drafting rail labels, parameter captions, and inline buttons." },
+      "mono-readout": { "displayName": "Mono Readout", "purpose": "Header quotas, char counters, seeds, megapixels, and API tokens." }
+    },
+    "shadows": [
+      { "name": "plate-dark", "value": "inset 0 0 0 1px rgba(241, 237, 228, 0.06), 0 14px 36px rgba(0, 0, 0, 0.38)", "purpose": "Subtly backlit empty viewfinder plate in darkroom mode." },
+      { "name": "plate-light", "value": "0 2px 8px rgba(31, 29, 26, 0.08), 0 12px 28px rgba(31, 29, 26, 0.06)", "purpose": "Lifted warm-white genga paper sheet over the drafting mat in light mode." },
+      { "name": "artwork-plate", "value": "0 18px 48px rgba(0, 0, 0, 0.52)", "purpose": "Deep darkroom drop shadow beneath rendered artwork plates." },
+      { "name": "popover", "value": "0 12px 32px rgba(0, 0, 0, 0.44)", "purpose": "Tag autocomplete dropdown, busy dialog, and floating menus." }
+    ],
+    "motion": [
+      { "name": "fast-ui", "value": "0.15s ease", "purpose": "Hover, border, and nav state transitions." },
+      { "name": "viewfinder-recalibrate", "value": "0.24s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Smooth aspect-ratio resizing of the optical viewfinder plate." },
+      { "name": "plate-expose", "value": "0.28s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Darkroom exposure fade-and-settle when generated artwork mounts." }
+    ],
+    "breakpoints": [
+      { "name": "mobile-header", "value": "768px" },
+      { "name": "tablet-studio", "value": "960px" },
+      { "name": "kpi-collapse", "value": "900px" },
+      { "name": "desktop-target", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Generation CTA",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Pinned bottom full-width vermilion action bar showing primary label left and tabular cost hint right.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><span>开始作画</span><span class=\"ds-btn-meta\">Opus 免费 · Ctrl+Enter</span></button>",
+      "css": ".ds-btn-primary { width: 356px; height: 42px; padding: 0 16px; border: none; border-radius: 5px; background: #ce4532; color: #ffffff; font-family: \"IBM Plex Sans\", \"PingFang SC\", sans-serif; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: background-color 0.15s ease; } .ds-btn-primary:hover { background: #ba3b29; } .ds-btn-primary:focus-visible { outline: 1.5px solid #d94e3b; outline-offset: 2px; } .ds-btn-meta { font-family: \"IBM Plex Mono\", monospace; font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.92; }"
+    },
+    {
+      "name": "Disabled CTA (Quota Blocked)",
+      "kind": "button",
+      "refersTo": "button-primary-disabled",
+      "description": "High-contrast disabled state used strictly while generating or when quota/VIP blocks generation.",
+      "html": "<button type=\"button\" class=\"ds-btn-disabled\" disabled><span>开始作画</span><span class=\"ds-btn-meta\">需 VIP 权限</span></button>",
+      "css": ".ds-btn-disabled { width: 356px; height: 42px; padding: 0 16px; border: 1px solid rgba(220, 214, 204, 0.22); border-radius: 5px; background: #3c2a26; color: #dcd6cc; font-family: \"IBM Plex Sans\", \"PingFang SC\", sans-serif; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: not-allowed; } .ds-btn-disabled .ds-btn-meta { font-family: \"IBM Plex Mono\", monospace; font-size: 11.5px; font-weight: 500; }"
+    },
+    {
+      "name": "Recessed Prompt Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Recessed matte charcoal prompt field with vermilion caret and low-opacity focus halo.",
+      "html": "<textarea class=\"ds-prompt-input\" rows=\"3\" placeholder=\"输入英文标签或画面描述（Ctrl+↑/↓ 调节权重，Ctrl+Enter 作画）\"></textarea>",
+      "css": ".ds-prompt-input { width: 356px; padding: 7px 10px; border-radius: 5px; border: 1px solid rgba(241, 237, 228, 0.11); background: #131210; color: #f1ede4; caret-color: #d94e3b; font-family: \"IBM Plex Sans\", \"PingFang SC\", sans-serif; font-size: 13px; line-height: 1.5; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; } .ds-prompt-input::placeholder { color: #8f897f; } .ds-prompt-input:hover { border-color: rgba(241, 237, 228, 0.24); } .ds-prompt-input:focus { border-color: #d94e3b; box-shadow: 0 0 0 2px rgba(217, 78, 59, 0.18); }"
+    },
+    {
+      "name": "Studio Header & Hanko Seal",
+      "kind": "nav",
+      "refersTo": "studio-header",
+      "description": "46px hairline studio header pairing bespoke geometric SVG vermilion 画 seal, underline nav, and tabular quotas.",
+      "html": "<header class=\"ds-header\"><div class=\"ds-header-l\"><span class=\"ds-brand\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><rect x=\"1.5\" y=\"1.5\" width=\"21\" height=\"21\" rx=\"2.5\" stroke=\"#eb6b58\" stroke-width=\"1.6\"/><line x1=\"5.5\" y1=\"6.25\" x2=\"18.5\" y2=\"6.25\" stroke=\"#eb6b58\" stroke-width=\"1.5\" stroke-linecap=\"square\"/><rect x=\"8.25\" y=\"9\" width=\"7.5\" height=\"6.25\" stroke=\"#eb6b58\" stroke-width=\"1.35\"/><line x1=\"12\" y1=\"6.25\" x2=\"12\" y2=\"15.25\" stroke=\"#eb6b58\" stroke-width=\"1.35\"/><line x1=\"8.25\" y1=\"12.125\" x2=\"15.75\" y2=\"12.125\" stroke=\"#eb6b58\" stroke-width=\"1.2\"/><path d=\"M5.75 10.75 V18 H18.25 V10.75\" stroke=\"#eb6b58\" stroke-width=\"1.5\" stroke-linecap=\"square\"/></svg><span>NAI 画室</span></span><a class=\"ds-nav active\" href=\"#\">画室工作台</a><a class=\"ds-nav\" href=\"#\">额度与接口</a></div><div class=\"ds-header-r\"><span class=\"ds-quota\">普通 <strong>48/50</strong></span><span class=\"ds-quota v5\">V5 <strong>10/10</strong></span><span class=\"ds-vip\">VIP</span></div></header>",
+      "css": ".ds-header { width: 580px; height: 46px; padding: 0 16px; background: #1b1a18; border-bottom: 1px solid rgba(241, 237, 228, 0.09); color: #f1ede4; display: flex; align-items: center; justify-content: space-between; font-family: \"IBM Plex Sans\", \"PingFang SC\", sans-serif; } .ds-header-l, .ds-header-r { display: flex; align-items: center; gap: 12px; } .ds-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; } .ds-nav { height: 46px; padding: 0 8px; display: inline-flex; align-items: center; color: #969086; text-decoration: none; font-size: 13px; border-bottom: 2px solid transparent; transition: color 0.15s ease; } .ds-nav:hover, .ds-nav.active { color: #f1ede4; } .ds-nav.active { border-bottom-color: #d94e3b; } .ds-quota { font-size: 11.5px; color: #969086; font-variant-numeric: tabular-nums; } .ds-quota strong { font-family: \"IBM Plex Mono\", monospace; color: #f1ede4; margin-left: 3px; } .ds-quota.v5, .ds-quota.v5 strong { color: #eb6b58; } .ds-vip { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; border: 1px solid #eb6b58; color: #eb6b58; }"
+    },
+    {
+      "name": "VIP & Model Stamp",
+      "kind": "chip",
+      "refersTo": "vip-stamp",
+      "description": "Sharp 3px-radius outline stamp denoting VIP V5 entitlement alongside muted neutral version chips.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-stamp-vip\">VIP</span><span class=\"ds-stamp-ver\">V4.5</span><span class=\"ds-stamp-lang\">EN</span></div>",
+      "css": ".ds-chips { display: inline-flex; align-items: center; gap: 8px; font-family: \"IBM Plex Mono\", monospace; } .ds-stamp-vip { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 3px; border: 1px solid #eb6b58; color: #eb6b58; } .ds-stamp-ver { font-size: 10px; padding: 2px 6px; border-radius: 3px; background: #24221f; color: #969086; } .ds-stamp-lang { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(241, 237, 228, 0.11); color: #6a97f7; }"
+    },
+    {
+      "name": "Hairline Metric Strip",
+      "kind": "card",
+      "refersTo": "metric-strip",
+      "description": "Single hairline-divided horizontal KPI bar refusing detached dashboard cards.",
+      "html": "<div class=\"ds-metric-strip\"><div class=\"ds-mcell\"><span class=\"ds-mlbl\">活跃 / 总用户</span><span class=\"ds-mval\">17 / 17</span></div><div class=\"ds-mcell accent\"><span class=\"ds-mlbl\">VIP 账户</span><span class=\"ds-mval\">3</span></div><div class=\"ds-mcell\"><span class=\"ds-mlbl\">V5 今日 / 本周</span><span class=\"ds-mval\">4 / 19</span></div></div>",
+      "css": ".ds-metric-strip { width: 460px; display: grid; grid-template-columns: repeat(3, 1fr); background: #1b1a18; border: 1px solid rgba(241, 237, 228, 0.09); border-radius: 6px; overflow: hidden; font-family: \"IBM Plex Sans\", \"PingFang SC\", sans-serif; } .ds-mcell { padding: 12px 16px; border-right: 1px solid rgba(241, 237, 228, 0.09); display: flex; flex-direction: column; gap: 4px; } .ds-mcell:last-child { border-right: none; } .ds-mlbl { font-size: 12px; color: #969086; } .ds-mval { font-family: \"IBM Plex Mono\", monospace; font-size: 18px; font-weight: 600; color: #f1ede4; font-variant-numeric: tabular-nums; } .ds-mcell.accent .ds-mval { color: #eb6b58; }"
+    },
+    {
+      "name": "Optical Genga Viewfinder Plate",
+      "kind": "custom",
+      "description": "Aspect-ratio-reactive empty light-table plate with top 3-hole animation pegbar, 4-corner optical crop marks, and center axis ticks.",
+      "html": "<div class=\"ds-stage\"><div class=\"ds-plate\"><span class=\"ds-c tl\"></span><span class=\"ds-c tr\"></span><span class=\"ds-c bl\"></span><span class=\"ds-c br\"></span><div class=\"ds-peg\"><span class=\"ds-ph s\"></span><span class=\"ds-ph c\"></span><span class=\"ds-ph s\"></span></div><div class=\"ds-dims\">832 × 1216</div><div class=\"ds-sub\">NAI Diffusion V4.5 Full · 1.01 MP</div></div></div>",
+      "css": ".ds-stage { width: 320px; height: 280px; background: #11100f; display: flex; align-items: center; justify-content: center; } .ds-plate { position: relative; width: 172px; height: 230px; background: #171614; background-image: radial-gradient(ellipse at 50% 45%, rgba(241,237,228,0.05) 0%, transparent 70%); border: 1px solid rgba(241,237,228,0.09); box-shadow: inset 0 0 0 1px rgba(241,237,228,0.06), 0 14px 36px rgba(0,0,0,0.38); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px; } .ds-c { position: absolute; width: 12px; height: 12px; border-color: rgba(241,237,228,0.24); border-style: solid; border-width: 0; } .ds-c.tl { top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; } .ds-c.tr { top: -1px; right: -1px; border-top-width: 1px; border-right-width: 1px; } .ds-c.bl { bottom: -1px; left: -1px; border-bottom-width: 1px; border-left-width: 1px; } .ds-c.br { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; } .ds-peg { position: absolute; top: 11px; display: flex; align-items: center; gap: 16px; } .ds-ph { border: 1px solid rgba(241,237,228,0.22); } .ds-ph.s { width: 12px; height: 4px; border-radius: 2px; } .ds-ph.c { width: 6px; height: 6px; border-radius: 50%; } .ds-dims { font-family: \"IBM Plex Mono\", monospace; font-size: 16px; font-weight: 600; color: #f1ede4; font-variant-numeric: tabular-nums; } .ds-sub { font-family: \"IBM Plex Sans\", sans-serif; font-size: 11px; color: #969086; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Genga Light Table (作画监督原画台)",
+    "overview": "NAI 画室 treats an AI illustration studio like a quiet, high-precision Japanese key-animation light table and photographic darkroom rather than a loud SaaS dashboard. Every surface steps back so the generated illustration remains the sole visual light source on screen. Instead of glowing gradients, purple-gold marketing badges, or nested card boxes, the workspace organizes dense creation controls with 1px drafting hairlines, strict tabular numerals, and calibrated warm-charcoal and warm genga-paper surfaces.\n\nThe interface supports two calibrated studio polarities: a default matte darkroom (#11100f stage, #1b1a18 drafting rail) designed for long evening illustration sessions without glare, and an authentic warm genga-paper light mode (#ebe7de drafting desk mat, #fdfcf8 lifted drawing sheet) for daylight work. A single vermilion hanko ink register anchors primary actions, active navigation, and VIP NAI V5 authority, paired with restrained technical cobalt for language and character-reference markers.",
+    "keyCharacteristics": [
+      "Warm-charcoal darkroom and warm genga-paper light polarity—never cool blue-slate darks or sterile pure-white light grounds.",
+      "Zero nested cards inside the studio rail; structure is drawn with crisp 1px hairlines and deliberate section density so all core txt2img controls including aspect ratio fit above the fold on 1440×900.",
+      "Optical light-table stage featuring a theme-aware backlit plate / bright genga sheet, top 3-hole animation pegbar registration marks, 4-corner crop marks, and 4-edge center axis ticks.",
+      "Unified 1.5px–1.6px stroke @lucide/vue icons paired with a bespoke geometric SVG vermilion hanko (画) seal—zero emoji or glyph icons.",
+      "Self-hosted IBM Plex Sans and IBM Plex Mono with strict tabular-nums alignment across quotas, seeds, sliders, dimensions, and admin metrics."
+    ],
+    "rules": [
+      {
+        "name": "The One-Vermilion Rule",
+        "body": "Vermilion marks only three things: the primary generation action (开始作画 / 下载原图), the active navigation/selection state, and VIP NAI V5 identity (画 seal, VIP, V5). Everything else stays warm neutral or muted technical cobalt.",
+        "section": "colors"
+      },
+      {
+        "name": "The Split-Register Contrast Rule",
+        "body": "Never reuse a mid-tone fill hex verbatim for 10–12px dark-mode text; pair solid CTA fills (#ce4532) with #ffffff text and lift small vermilion text on dark charcoal to #eb6b58 so both exceed 4.5:1.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Lock Rule",
+        "body": "Every numeric readout that updates or aligns vertically—header quotas, slider values, batch buttons, viewfinder dimensions, seeds, and admin table counts—must apply font-variant-numeric: tabular-nums and IBM Plex Mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-Over-Shadow Rule",
+        "body": "Never wrap controls inside shadowed nested cards within the drafting rail; separate tool groups with 1px hairlines (rgba(241, 237, 228, 0.09) dark / rgba(31, 29, 26, 0.15) light) and reserve elevation shadows for artwork plates and floating menus.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep 开始作画 in solid vermilion (#ce4532 dark / #c5412f light) on landing and guide empty clicks straight to #pos-prompt.",
+      "Do use IBM Plex Mono with .tabular (tabular-nums) for every quota readout, slider value, seed, dimension, and KPI numeral.",
+      "Do separate drafting-rail sections with 1px hairlines and verify that all high-frequency txt2img controls plus 画幅尺寸 stay above the fold at 1440×900.",
+      "Do pair every darkroom token with a calibrated warm genga-paper counterpart on :root.light (including plate fills and --overlay-scrim) and keep every text pair ≥ 4.5:1.",
+      "Do use @lucide/vue icons (1.5px–1.6px stroke) and <BrandSeal /> for brand identity."
+    ],
+    "donts": [
+      "Don't introduce glowing purple/indigo gradients, neon drop shadows, sparkle icons, or nested card boxes inside the drafting rail.",
+      "Don't use raw emoji or system-font characters as icons or brand marks.",
+      "Don't pass null as Naive UI's light theme or scope .light CSS variables below :root, which breaks teleported dropdowns and popovers in light mode.",
+      "Don't wash out disabled buttons with low opacity (< 1); assign explicit ≥ 4.5:1 muted surface/text tokens instead.",
+      "Don't hardcode dark rgba(17, 16, 15, ...) scrims or plate fills directly inside components without theme variables."
+    ]
+  }
+}

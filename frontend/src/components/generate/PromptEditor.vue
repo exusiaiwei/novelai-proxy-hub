@@ -29,8 +29,18 @@ const selectedIndex = ref(0)
 const showSuggestions = ref(false)
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
+const isV5Medium = computed(() => props.model === 'nai-diffusion-5-full-medium')
+
+const UC_LABELS: Record<string, string> = {
+  strong: '强力',
+  light: '轻度',
+  human_focus: '人物优先',
+  furry_focus: '兽人优先',
+  none: '无预设',
+}
+
 const ucPresetOptions = computed(() =>
-  props.ucPresets.map((p) => ({ label: p.label, value: p.id }))
+  props.ucPresets.map((p) => ({ label: UC_LABELS[p.id] || p.label, value: p.id }))
 )
 
 function getCurrentToken(text: string, cursor: number): { start: number; end: number; token: string } {
@@ -110,7 +120,6 @@ function adjustWeight(direction: 1 | -1, field?: 'prompt' | 'negative') {
   let selStart = el.selectionStart
   let selEnd = el.selectionEnd
 
-  // If no explicit selection, grab the comma-delimited tag under cursor
   if (selStart === selEnd) {
     const prevComma = text.lastIndexOf(',', selStart - 1)
     const nextComma = text.indexOf(',', selStart)
@@ -198,44 +207,45 @@ function formatCount(n: number): string {
   <div class="prompt-studio">
     <div class="field-block">
       <div class="field-header">
-        <span class="field-label">Prompt</span>
+        <label class="field-label" for="pos-prompt">画面描述（正向）</label>
         <div class="field-tools">
           <button
             class="tool-btn"
             type="button"
-            title="Boost tag weight (Ctrl + ↑)"
+            title="提高权重 (Ctrl + ↑)"
             @mousedown.prevent="adjustWeight(1, 'prompt')"
           >
-            {+}
+            加权
           </button>
           <button
             class="tool-btn"
             type="button"
-            title="Lower tag weight (Ctrl + ↓)"
+            title="降低权重 (Ctrl + ↓)"
             @mousedown.prevent="adjustWeight(-1, 'prompt')"
           >
-            [-]
+            减权
           </button>
           <button
             class="tool-btn lang-btn"
             type="button"
-            title="Toggle tag suggestion language (EN / JP)"
+            title="切换标签联想语言（英文 / 日文）"
             @click="tagLang = tagLang === 'en' ? 'jp' : 'en'"
           >
-            {{ tagLang.toUpperCase() }}
+            {{ tagLang === 'en' ? 'EN' : '日文' }}
           </button>
-          <span class="char-counter">{{ prompt.length }}/4000</span>
+          <span class="char-counter tabular">{{ prompt.length }}/4000</span>
         </div>
       </div>
 
       <div class="textarea-wrap">
         <textarea
+          id="pos-prompt"
           ref="promptEl"
           :value="prompt"
-          rows="5"
+          rows="3"
           maxlength="4000"
           class="studio-textarea"
-          placeholder="1girl, solo, sunset rooftop, cinematic lighting... (type tags for autocomplete, Ctrl+↑/↓ to adjust weight)"
+          placeholder="输入英文标签或画面描述（支持输入自动联想，Ctrl+↑/↓ 调节权重，Ctrl+Enter 作画）"
           @input="handleInput('prompt', $event)"
           @keydown="handleKeydown('prompt', $event)"
           @focus="activeField = 'prompt'"
@@ -255,7 +265,7 @@ function formatCount(n: number): string {
             @mousedown.prevent="applySuggestion(item)"
           >
             <span class="tag-name">{{ item.display }}</span>
-            <span class="tag-count">{{ formatCount(item.count) }}</span>
+            <span class="tag-count tabular">{{ formatCount(item.count) }}</span>
           </button>
         </div>
       </div>
@@ -263,36 +273,45 @@ function formatCount(n: number): string {
 
     <div class="field-block">
       <div class="field-header">
-        <span class="field-label muted">Undesired Content</span>
+        <label class="field-label muted" for="neg-prompt">排除内容（负面）</label>
         <div class="field-tools">
-          <button
-            class="tool-btn"
-            type="button"
-            title="Boost negative tag (Ctrl + ↑)"
-            @mousedown.prevent="adjustWeight(1, 'negative')"
-          >
-            {+}
-          </button>
-          <button
-            class="tool-btn"
-            type="button"
-            title="Lower negative tag (Ctrl + ↓)"
-            @mousedown.prevent="adjustWeight(-1, 'negative')"
-          >
-            [-]
-          </button>
-          <span class="char-counter">{{ negativePrompt.length }}/2000</span>
+          <template v-if="!isV5Medium">
+            <button
+              class="tool-btn"
+              type="button"
+              title="提高负面词权重 (Ctrl + ↑)"
+              @mousedown.prevent="adjustWeight(1, 'negative')"
+            >
+              加权
+            </button>
+            <button
+              class="tool-btn"
+              type="button"
+              title="降低负面词权重 (Ctrl + ↓)"
+              @mousedown.prevent="adjustWeight(-1, 'negative')"
+            >
+              减权
+            </button>
+            <span class="char-counter tabular">{{ negativePrompt.length }}/2000</span>
+          </template>
+          <span v-else class="medium-hint">V5 Medium 已固定预设</span>
         </div>
       </div>
 
       <div class="textarea-wrap">
         <textarea
+          id="neg-prompt"
           ref="negEl"
           :value="negativePrompt"
-          rows="2"
+          :disabled="isV5Medium"
+          rows="1"
           maxlength="2000"
           class="studio-textarea negative"
-          placeholder="Additional tags to avoid..."
+          :placeholder="
+            isV5Medium
+              ? 'V5 Full Medium 固定使用强力负面预设，不支持追加自定义负面词'
+              : '需要避免出现的元素（可选）'
+          "
           @input="handleInput('negative', $event)"
           @keydown="handleKeydown('negative', $event)"
           @focus="activeField = 'negative'"
@@ -312,7 +331,7 @@ function formatCount(n: number): string {
             @mousedown.prevent="applySuggestion(item)"
           >
             <span class="tag-name">{{ item.display }}</span>
-            <span class="tag-count">{{ formatCount(item.count) }}</span>
+            <span class="tag-count tabular">{{ formatCount(item.count) }}</span>
           </button>
         </div>
       </div>
@@ -320,18 +339,20 @@ function formatCount(n: number): string {
 
     <div class="preset-bar">
       <div class="preset-item">
-        <span class="preset-label">UC Preset</span>
+        <span class="preset-label">负面预设</span>
         <NSelect
-          v-model:value="ucPreset"
+          :value="isV5Medium ? 'strong' : ucPreset"
+          :disabled="isV5Medium"
           :options="ucPresetOptions"
           size="tiny"
-          style="width: 126px"
+          style="width: 112px"
+          @update:value="(v) => (ucPreset = v)"
         />
       </div>
-      <div class="preset-item">
-        <span class="preset-label">Quality Tags</span>
+      <label class="preset-item clickable">
+        <span class="preset-label">质量词</span>
         <NSwitch v-model:value="qualityToggle" size="small" />
-      </div>
+      </label>
     </div>
   </div>
 </template>
@@ -340,65 +361,70 @@ function formatCount(n: number): string {
 .prompt-studio {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .field-block {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .field-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .field-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--accent-gold);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
 }
 
 .field-label.muted {
   color: var(--text-2);
+  font-weight: 500;
 }
 
 .field-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .tool-btn {
-  background: var(--bg-elevated);
+  background: transparent;
   border: 1px solid var(--border-subtle);
   color: var(--text-2);
-  font-size: 10px;
-  font-family: var(--n-font-family-mono, monospace);
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .tool-btn:hover {
-  border-color: var(--accent-gold);
-  color: var(--accent-gold);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+  background: var(--bg-elevated);
 }
 
 .lang-btn {
-  color: var(--accent-vip);
+  color: var(--accent-secondary-text);
 }
 
 .char-counter {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-3);
-  font-family: var(--n-font-family-mono, monospace);
-  margin-left: 4px;
+  font-family: var(--font-mono);
+  margin-left: 3px;
+}
+
+.medium-hint {
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .textarea-wrap {
@@ -408,32 +434,37 @@ function formatCount(n: number): string {
 .studio-textarea {
   width: 100%;
   resize: vertical;
-  min-height: 92px;
-  padding: 9px 11px;
-  border-radius: 8px;
+  min-height: 66px;
+  padding: 7px 10px;
+  border-radius: 5px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-input);
   color: var(--text-1);
+  caret-color: var(--accent-primary);
   font-size: 13px;
   line-height: 1.5;
   font-family: inherit;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .studio-textarea.negative {
-  min-height: 54px;
+  min-height: 36px;
   font-size: 12.5px;
 }
 
+.studio-textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .studio-textarea:focus {
-  border-color: var(--accent-gold);
-  box-shadow: 0 0 0 2px var(--accent-gold-dim);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary-tint);
 }
 
 .studio-textarea::placeholder {
   color: var(--text-3);
-  opacity: 0.7;
 }
 
 .tag-dropdown {
@@ -444,8 +475,8 @@ function formatCount(n: number): string {
   z-index: 40;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--shadow-soft);
+  border-radius: 6px;
+  box-shadow: var(--shadow-popover);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -460,7 +491,7 @@ function formatCount(n: number): string {
   border: none;
   background: transparent;
   color: var(--text-1);
-  border-radius: 5px;
+  border-radius: 4px;
   cursor: pointer;
   font-size: 12.5px;
   text-align: left;
@@ -468,13 +499,13 @@ function formatCount(n: number): string {
 
 .tag-option:hover,
 .tag-option.selected {
-  background: var(--accent-gold-dim);
-  color: var(--accent-gold);
+  background: var(--accent-primary-tint);
+  color: var(--text-1);
 }
 
 .tag-count {
-  font-size: 10px;
-  font-family: var(--n-font-family-mono, monospace);
+  font-size: 11px;
+  font-family: var(--font-mono);
   color: var(--text-3);
 }
 
@@ -482,20 +513,22 @@ function formatCount(n: number): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 4px;
-  border-top: 1px solid var(--border-subtle);
+  padding-top: 2px;
   gap: 8px;
 }
 
 .preset-item {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
+.preset-item.clickable {
+  cursor: pointer;
+}
+
 .preset-label {
-  font-size: 11px;
-  color: var(--text-3);
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-2);
 }
 </style>

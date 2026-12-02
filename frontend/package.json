@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@lucide/vue": "^1.86.0",
     "@vueuse/core": "^14.3.0",
     "axios": "^1.16.1",
     "naive-ui": "^2.44.1",

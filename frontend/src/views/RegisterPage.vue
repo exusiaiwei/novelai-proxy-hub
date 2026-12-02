@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { NButton, NCard, NCheckbox, NForm, NFormItem, NInput, NSpace, useMessage } from 'naive-ui'
+import { NButton, NCheckbox, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import BrandSeal from '../components/layout/BrandSeal.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -25,15 +26,15 @@ onMounted(() => {
 
 async function handleRegister() {
   if (!username.value || !password.value || !inviteCode.value) {
-    message.warning('Please fill in all fields')
+    message.warning('请完整填写邀请码、用户名和密码')
     return
   }
   if (password.value !== confirmPassword.value) {
-    message.error('Passwords do not match')
+    message.error('两次输入的密码不一致')
     return
   }
   if (!agreeTos.value) {
-    message.error('You must agree to the Terms of Service and Privacy Policy')
+    message.error('请先阅读并同意服务条款与隐私政策')
     return
   }
   loading.value = true
@@ -41,7 +42,7 @@ async function handleRegister() {
     await auth.register(username.value, password.value, inviteCode.value)
   } catch (e: unknown) {
     const err = e as { response?: { data?: { detail?: string } } }
-    message.error(err.response?.data?.detail || 'Registration failed')
+    message.error(err.response?.data?.detail || '注册失败，请检查邀请码或用户名')
   } finally {
     loading.value = false
   }
@@ -50,135 +51,140 @@ async function handleRegister() {
 
 <template>
   <div class="auth-page">
-    <div class="auth-glow" />
-    <div class="auth-box">
-      <div class="brand-head">
-        <div class="emblem">✦</div>
-        <h1 class="brand-name">Join NAI Studio</h1>
-        <p class="brand-sub">Invite-only workspace · VIP codes unlock NAI V5</p>
+    <div class="auth-sheet">
+      <div class="brand-row">
+        <BrandSeal :size="34" />
+        <div>
+          <h1 class="brand-name">加入 NAI 画室</h1>
+          <p class="brand-desc">仅限邀请注册 · VIP 邀请码自动开通 V5 额度</p>
+        </div>
       </div>
 
-      <NCard :bordered="false" class="auth-card">
-        <NForm label-placement="top">
-          <NFormItem label="Invite Code">
-            <NInput v-model:value="inviteCode" placeholder="Enter your invite code (e.g. VIP-...)" />
-          </NFormItem>
-          <NFormItem label="Username">
-            <NInput v-model:value="username" placeholder="3–30 letters, numbers, or underscores" />
-          </NFormItem>
-          <NFormItem label="Password">
-            <NInput v-model:value="password" type="password" show-password-on="click" placeholder="At least 6 characters" />
-          </NFormItem>
-          <NFormItem label="Confirm Password">
-            <NInput
-              v-model:value="confirmPassword"
-              type="password"
-              show-password-on="click"
-              placeholder="Confirm password"
-              @keyup.enter="handleRegister"
-            />
-          </NFormItem>
-          <NFormItem>
-            <NCheckbox v-model:checked="agreeTos">
-              I have read and agree to the
-              <a href="/terms" target="_blank" class="legal-link">Terms of Service</a>
-              and
-              <a href="/privacy" target="_blank" class="legal-link">Privacy Policy</a>
-            </NCheckbox>
-          </NFormItem>
-          <NSpace vertical :size="10">
-            <NButton
-              type="primary"
-              block
-              size="large"
-              :loading="loading"
-              :disabled="!agreeTos"
-              @click="handleRegister"
-            >
-              Create Account
-            </NButton>
-            <NButton quaternary block class="switch-btn" @click="router.push('/login')">
-              Already have an account? Sign in
-            </NButton>
-          </NSpace>
-        </NForm>
-      </NCard>
+      <NForm label-placement="top">
+        <NFormItem label="邀请码">
+          <NInput v-model:value="inviteCode" placeholder="输入邀请码（例如 VIP-xxxxxx）" />
+        </NFormItem>
+        <NFormItem label="用户名">
+          <NInput v-model:value="username" placeholder="3–30 位字母、数字或下划线" autocomplete="username" />
+        </NFormItem>
+        <NFormItem label="密码">
+          <NInput
+            v-model:value="password"
+            type="password"
+            show-password-on="click"
+            placeholder="至少 6 位字符"
+            autocomplete="new-password"
+          />
+        </NFormItem>
+        <NFormItem label="确认密码">
+          <NInput
+            v-model:value="confirmPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="再次输入密码"
+            autocomplete="new-password"
+            @keyup.enter="handleRegister"
+          />
+        </NFormItem>
+        <NFormItem>
+          <NCheckbox v-model:checked="agreeTos">
+            我已阅读并同意
+            <a href="/terms" target="_blank" class="legal-link">服务条款</a>
+            与
+            <a href="/privacy" target="_blank" class="legal-link">隐私政策</a>
+          </NCheckbox>
+        </NFormItem>
+
+        <NButton
+          type="primary"
+          block
+          size="large"
+          :loading="loading"
+          :disabled="!agreeTos"
+          @click="handleRegister"
+        >
+          创建账号
+        </NButton>
+
+        <div class="auth-foot">
+          <span>已有账号？</span>
+          <button type="button" class="link-btn" @click="router.push('/login')">返回登录</button>
+        </div>
+      </NForm>
     </div>
   </div>
 </template>
 
 <style scoped>
 .auth-page {
-  min-height: calc(100vh - 40px);
+  min-height: calc(100vh - 48px);
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
-  overflow: hidden;
+  padding: 20px;
 }
 
-.auth-glow {
-  position: absolute;
-  width: 460px;
-  height: 460px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(167, 139, 250, 0.13) 0%, rgba(229, 193, 101, 0.08) 45%, transparent 72%);
-  pointer-events: none;
-}
-
-.auth-box {
+.auth-sheet {
   width: 100%;
   max-width: 400px;
-  position: relative;
-  z-index: 2;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 28px 26px;
+  box-shadow: var(--shadow-plate);
 }
 
-.brand-head {
-  text-align: center;
-  margin-bottom: 20px;
-}
-
-.emblem {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 10px;
-  border-radius: 12px;
+.brand-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #0b0d14;
-  background: linear-gradient(135deg, #a78bfa 0%, #e5c165 100%);
-  box-shadow: 0 6px 24px rgba(167, 139, 250, 0.28);
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .brand-name {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   color: var(--text-1);
+  line-height: 1.25;
 }
 
-.brand-sub {
-  margin-top: 4px;
-  font-size: 13px;
+.brand-desc {
+  margin-top: 2px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
-.auth-card {
-  border: 1px solid var(--border-subtle) !important;
-  box-shadow: var(--shadow-soft);
+.auth-foot {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
-.switch-btn {
-  color: var(--text-3) !important;
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--text-1);
   font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--accent-primary);
 }
 
 .legal-link {
-  color: var(--accent-gold);
-  text-decoration: none;
-}
-.legal-link:hover {
+  color: var(--accent-primary-text);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

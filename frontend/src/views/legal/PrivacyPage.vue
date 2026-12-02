@@ -77,7 +77,7 @@ import { NCard } from 'naive-ui'
   font-size: 16px;
   margin-top: 24px;
   margin-bottom: 8px;
-  color: #b89838;
+  color: var(--accent-primary);
 }
 
 .update-date {

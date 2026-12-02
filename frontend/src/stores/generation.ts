@@ -62,7 +62,7 @@ export const useGenerationStore = defineStore('generation', () => {
     } catch (e: unknown) {
       status.value = 'failed'
       const err = e as { response?: { data?: { detail?: string } } }
-      error.value = err.response?.data?.detail || 'Failed to submit generation'
+      error.value = err.response?.data?.detail || '提交作画任务失败'
       onFinishedCallback?.()
     }
   }
@@ -144,7 +144,7 @@ export const useGenerationStore = defineStore('generation', () => {
         onFinishedCallback?.()
       } else if (msg.type === 'error') {
         status.value = 'failed'
-        error.value = msg.error || 'Generation failed'
+        error.value = msg.error || '图像生成失败'
         taskId.value = ''
         cleanup()
         onFinishedCallback?.()
@@ -154,7 +154,7 @@ export const useGenerationStore = defineStore('generation', () => {
     ws.onerror = () => {
       if (status.value === 'queued' || status.value === 'generating') {
         status.value = 'failed'
-        error.value = 'WebSocket connection error'
+        error.value = '实时连接异常，请稍后重试'
         cleanup()
         onFinishedCallback?.()
       }
@@ -163,7 +163,7 @@ export const useGenerationStore = defineStore('generation', () => {
     ws.onclose = () => {
       if (status.value === 'queued' || status.value === 'generating') {
         status.value = 'failed'
-        error.value = 'Connection lost'
+        error.value = '连接已中断'
         onFinishedCallback?.()
       }
     }
